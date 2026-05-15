@@ -175,7 +175,7 @@ class MenuBuilder {
     ; -----------------------------
     ; INTERNAL PATH ADDITION
     ; -----------------------------
-    _addPath(Folder, name, fn, options := "") {
+    _addPath(Folder, name, fn) {
         currentMenu := this.rootMenu
         mapKey := ""
 
@@ -196,7 +196,7 @@ class MenuBuilder {
             currentMenu := this.submenus[mapKey]
         }
 
-        currentMenu.Add(name, fn, options)
+        currentMenu.Add(name, fn)
 
         key := (mapKey = "") ? "root" : mapKey
         if !this.menuItems.Has(key)

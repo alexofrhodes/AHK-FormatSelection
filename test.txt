@@ -1,0 +1,879 @@
+# FormatSelection — manual test fixtures
+# How to use:
+#   1. Reload formatSelection.ahk
+#   2. Select ONE block between ===== markers (not the whole file)
+#   3. Open the menu (backtick) and run the tool named in that block
+#   4. Compare result to the "Expect:" note
+#   5. copyResult tools put output on the clipboard (selection is not replaced)
+#
+# Tip: KeepMatchingLines / RemoveMatchingLines work on LINES (split by newline),
+#      not on blank-line paragraphs. Soft wrap without real newlines = one line.
+
+# ############################################################################
+# SENTENCE
+# ############################################################################
+
+===== Sentence → SentencePerLine =====
+Expect: one sentence per line; "H. Rackham" and "Dr. Smith" stay together
+
+Translation by H. Rackham. See also Dr. Smith today. The end.
+
+===== Sentence → SentencePerLine (Greek abbrev) =====
+Expect: "π.χ." and "δηλ." do not force a break
+
+Φρούτα π.χ. μήλα και πορτοκάλια. Είναι δηλ. σαφές. Τέλος.
+
+===== Sentence → RemoveSentenceBreaks =====
+Expect: sentences joined into a flowing paragraph (soft breaks removed)
+
+First sentence.
+Second sentence.
+Third sentence.
+
+===== Sentence → SentenceCase =====
+Expect: first letter upper, rest lower (per typical sentence-case rules)
+
+HELLO WORLD. this IS a TEST.
+
+===== Sentence → UnwrapParagraphs =====
+Expect: soft-wrapped lines inside a paragraph join; blank line between paragraphs stays
+
+This is paragraph one
+still the same paragraph
+with soft breaks.
+
+This is paragraph two
+also soft-wrapped.
+
+===== Sentence → WrapText =====
+Prompt: wrap width → 40
+Expect: hard-wrapped near 40 chars, words not split mid-token
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+
+===== Sentence → ParagraphPerLine =====
+Expect: each paragraph becomes a single line; paragraphs separated by blank line
+
+Line A of para one
+Line B of para one
+
+Line A of para two
+Line B of para two
+
+===== Sentence → SpaceAfterPunctuation =====
+Expect: space after commas/periods where missing
+
+Hello,world.How are you?Fine;thanks:ok!
+
+===== Sentence → CollapseBlankLines =====
+Expect: 3+ blank lines collapse to one blank line (two newlines)
+
+one
+
+
+two
+
+
+
+three
+
+# ############################################################################
+# TABLE
+# ############################################################################
+
+===== Table → PrettifyMarkdownTable =====
+Expect: aligned columns with padded cells
+
+| Name | Qty |
+|---|---|
+| Apple | 3 |
+| Banana | 12 |
+
+===== Table → TransposeTable =====
+Expect: rows ↔ columns
+
+| Name | Qty | Color |
+|------|-----|-------|
+| Apple | 3 | red |
+| Banana | 12 | yellow |
+
+===== Table → SortTableByColumn =====
+Prompt: column → 1
+Expect: data rows sorted by Name; header stays first
+
+| Name | Qty |
+|------|-----|
+| Cherry | 2 |
+| Apple | 9 |
+| Banana | 1 |
+
+===== Table → DeleteTableColumn =====
+Prompt: column → 2
+Expect: Qty column removed
+
+| Name | Qty | Color |
+|------|-----|-------|
+| Apple | 3 | red |
+| Banana | 12 | yellow |
+
+===== Table → TableToTsv =====
+Expect: tab-separated values (no pipes)
+
+| Name | Qty |
+|------|-----|
+| Apple | 3 |
+| Banana | 12 |
+
+===== Table → FlattenTable =====
+Expect: one path/value style line per cell (or similar flat rows)
+
+| Fruit | Color |
+|-------|-------|
+| Apple | red |
+| Banana | yellow |
+
+===== Table → UnflattenToTable =====
+Expect: rebuild markdown table (same shape FlattenTable emits)
+
+Fruit: Apple; Color: red
+Fruit: Banana; Color: yellow
+
+===== Table → flatListToTable =====
+Prompt: delimiters → :
+Prompt: max columns → 2
+Expect: markdown table Name | Rest
+
+Apple: red delicious
+Banana: yellow cavendish
+Cherry: dark sweet
+
+===== Table → TableToFlatList =====
+Expect: each row as a flat delimited/list line
+
+| Name | Qty |
+|------|-----|
+| Apple | 3 |
+| Banana | 12 |
+
+===== Table → indentedListToTable =====
+Expect: parent/child columns as markdown table
+
+- Fruit
+  - Apple
+  - Banana
+- Color
+  - Red
+  - Yellow
+
+===== Table → TableToIndentedList =====
+Expect: hierarchical bullets from table columns
+
+| Group | Item |
+|-------|------|
+| Fruit | Apple |
+| Fruit | Banana |
+| Color | Red |
+
+===== Table → CsvToMarkdownTable =====
+Prompt: delimiter → ,
+Expect: markdown table with header row
+
+name,qty
+apple,3
+banana,12
+
+===== Table → MarkdownTableToCsv =====
+Expect: CSV with commas
+
+| name | qty |
+|------|-----|
+| apple | 3 |
+| banana | 12 |
+
+===== Table → JSONToTable =====
+Expect: markdown table from array of objects
+
+[{"name":"apple","qty":3},{"name":"banana","qty":12}]
+
+===== Table → TableToJSON =====
+Expect: JSON array of objects
+
+| name | qty |
+|------|-----|
+| apple | 3 |
+| banana | 12 |
+
+# ############################################################################
+# JSON
+# ############################################################################
+
+===== JSON → PrettyJSON =====
+Expect: indented multi-line JSON
+
+{"b":2,"a":{"x":1}}
+
+===== JSON → MinifyJSON =====
+Expect: single-line compact JSON
+
+{
+  "b": 2,
+  "a": {
+    "x": 1
+  }
+}
+
+===== JSON → FlattenJSON =====
+Expect: dotted keys, e.g. a.x = 1, b = 2
+
+{"b":2,"a":{"x":1}}
+
+===== JSON → UnflattenJSON =====
+Expect: nested object rebuilt from dotted keys
+
+{"a.x":1,"b":2}
+
+===== JSON → SortJsonKeys =====
+Expect: keys sorted alphabetically (a before b)
+
+{"z":1,"a":2,"m":3}
+
+===== JSON → JsonKeysOnly =====
+Expect: key paths listed (a, a.x, b if nested)
+
+{"b":2,"a":{"x":1}}
+
+===== JSON → JsonValuesOnly =====
+Expect: values listed one per line
+
+{"b":2,"a":{"x":1}}
+
+===== JSON → CsvToJson =====
+Prompt: delimiter → ,
+Expect: JSON array of objects
+
+name,qty
+apple,3
+banana,12
+
+===== JSON → JsonToCsv =====
+Expect: CSV with header from object keys
+
+[{"name":"apple","qty":3},{"name":"banana","qty":12}]
+
+===== JSON → JSONToIndentedList =====
+Expect: indented bullet tree from object/array
+
+{"fruit":{"apple":"red","banana":"yellow"},"count":2}
+
+===== JSON → indentedListToJSON =====
+Expect: JSON object/array from parent bullets + children
+
+- fruit
+  - apple
+  - banana
+- count
+  - 2
+
+===== JSON → JsonArrayToLines =====
+Expect: one array element per line (unquoted if strings)
+
+["apple","banana","cherry"]
+
+===== JSON → LinesToJsonArray =====
+Expect: JSON string array
+
+apple
+banana
+cherry
+
+===== JSON → JsonWrapAsArray =====
+Expect: selection wrapped as a JSON array element / array
+
+{"name":"apple"}
+
+# ############################################################################
+# LIST
+# ############################################################################
+
+===== List → BulletizeLines =====
+Expect: each non-empty line becomes "- …"
+
+alpha
+beta
+gamma
+
+===== List → NumberedList =====
+Expect: 1. 2. 3. …
+
+alpha
+beta
+gamma
+
+===== List → StripListMarkers =====
+Expect: markers removed; body text kept
+
+- alpha
+* beta
+1. gamma
+  - nested
+
+===== List → CheckboxAdd =====
+Expect: "- [ ] …" task items
+
+alpha
+beta
+gamma
+
+===== List → TaskListToggle =====
+Expect: [ ] ↔ [x] toggled
+
+- [ ] todo
+- [x] done
+- plain bullet
+
+===== List → IncreaseListIndent =====
+Expect: deeper indent on list lines
+
+- parent
+- child
+- sibling
+
+===== List → DecreaseListIndent =====
+Expect: one level less indent
+
+    - deep
+  - mid
+- top
+
+===== List → SortListItems =====
+Expect: bullets sorted by body text; markers kept
+
+- cherry
+- apple
+- banana
+
+===== List → FlattenIndentedList =====
+Expect: paths like Parent > Child > Leaf
+
+- Parent
+  - Child
+    - Leaf
+  - Sibling
+
+===== List → UnflattenIndentedList =====
+Expect: rebuild indented tree from paths
+
+Parent > Child > Leaf
+Parent > Sibling
+
+# ############################################################################
+# TEXT
+# ############################################################################
+
+===== Text → Slugify =====
+Expect: lowercase hyphenated ascii slug
+
+Hello World! Foo_Bar
+
+===== Text → TitleCase =====
+Expect: Each Word Capitalized
+
+hello world from title case
+
+===== Text → UpperCase =====
+Expect: ALL CAPS
+
+Hello World
+
+===== Text → LowerCase =====
+Expect: all lower
+
+Hello World
+
+===== Text → SwapCase =====
+Expect: hELLO wORLD
+
+Hello World
+
+===== Text → NormalizeCurlyQuotes =====
+Expect: straight " and ' instead of curly
+
+“Hello” and ‘world’ — also „German“ quotes if present.
+
+===== Text → TransliterateGreekToLatin =====
+Expect: roughly Kalimera kosme
+
+Καλημέρα κόσμε
+
+===== Text → TransliterateGreekToLatin then Slugify =====
+Expect: roughly kalimera-kosme
+
+Καλημέρα κόσμε
+
+===== Text → CountCharsWordsLines (copyResult) =====
+Expect: clipboard shows counts (chars / words / lines)
+
+one two three
+four five
+
+# ############################################################################
+# LINES
+# ############################################################################
+
+===== Lines → TrimEachLine =====
+Expect: leading/trailing spaces removed per line
+
+  padded  
+	tabs too	
+ok
+
+===== Lines → RemoveTrailingWhitespace =====
+Expect: only trailing spaces/tabs removed
+
+keep leading  trailing  
+  both ends  
+
+===== Lines → StripEmptyLines =====
+Expect: blank lines gone
+
+a
+
+b
+
+c
+
+===== Lines → CollapseWhitespace =====
+Expect: runs of spaces/tabs collapsed (within lines)
+
+too    many			spaces
+
+===== Lines → RemoveDuplicateSpaces =====
+Expect: double spaces → single
+
+a  b   c
+
+===== Lines → NormalizeNewlines =====
+Expect: CRLF / lone CR become LF; content otherwise unchanged
+
+line-one
+line-two
+line-three
+
+===== Lines → EnsureTrailingNewline =====
+Expect: text ends with a newline (hard to see; Cursor end after last char)
+
+no trailing newline here
+
+===== Lines → StripTrailingNewlines =====
+Expect: trailing blank newlines removed
+
+content
+
+
+===== Lines → PrefixLines =====
+Prompt: prefix → >> 
+Expect: each line starts with >> 
+
+alpha
+beta
+gamma
+
+===== Lines → SuffixLines =====
+Prompt: suffix → ;
+Expect: each line ends with ;
+
+alpha
+beta
+gamma
+
+===== Lines → IndentLines =====
+Prompt: width → 4
+Expect: 4 spaces prepended
+
+alpha
+beta
+
+===== Lines → OutdentLines =====
+Prompt: width → 4
+Expect: up to 4 spaces (or a tab) removed
+
+    alpha
+	beta
+  gamma
+
+===== Lines → JoinLines =====
+Prompt: delimiter → , 
+Expect: a, b, c
+
+a
+b
+c
+
+===== Lines → SplitToLines =====
+Prompt: delimiter → , 
+Expect: one item per line
+
+a, b, c
+
+===== Lines → ReverseLines =====
+Expect: c / b / a
+
+a
+b
+c
+
+===== Lines → NumberLines =====
+Expect: 1. / 2. / 3. (or similar numbering)
+
+alpha
+beta
+gamma
+
+===== Lines → SortLines =====
+Expect: apple / banana / cherry
+
+cherry
+apple
+banana
+
+===== Lines → SortAndDeduplicate =====
+Expect: sorted unique: apple / banana / cherry
+
+cherry
+apple
+banana
+apple
+
+===== Lines → DeduplicateKeepOrder =====
+Expect: first occurrence kept: cherry / apple / banana
+
+cherry
+apple
+banana
+apple
+cherry
+
+===== Lines → AlignByDelimiter =====
+Prompt: e.g. ", "  or  "=",":"
+Expect: columns padded so delimiters line up
+
+name, qty, color
+apple, 3, red
+banana, 12, yellow
+watermelon, 1, green
+
+===== Lines → AlignByDelimiter (spaced delim) =====
+Prompt: " - "
+Expect: left parts padded before " - "
+
+short - value
+longerkey - other
+x - z
+
+# ############################################################################
+# MARKDOWN
+# ############################################################################
+
+===== Markdown → WrapBold =====
+Expect: **hello**
+
+hello
+
+===== Markdown → WrapItalic =====
+Expect: *hello*
+
+hello
+
+===== Markdown → WrapInlineCode =====
+Expect: `hello` (backticks)
+
+hello
+
+===== Markdown → WrapInCodeBlock =====
+Prompt: language → ahk
+Expect: fenced code block with ahk label
+
+MsgBox "hi"
+
+===== Markdown → HeadingPromote =====
+Expect: ## → #  (fewer hashes)
+
+## Section
+### Subsection
+
+===== Markdown → HeadingDemote =====
+Expect: # → ##  (more hashes)
+
+# Section
+## Subsection
+
+===== Markdown → LinkFromUrl =====
+If selection is URL → prompt for title; if selection is text → prompt for URL
+Expect: [title](url)
+
+https://example.com
+
+===== Markdown → EscapeMarkdown =====
+Expect: special chars escaped (\* \[ etc.)
+
+*bold* and [link](x) and `code`
+
+===== Markdown → StripMarkdown =====
+Expect: plain text without md syntax
+
+**bold** and *italic* and [link](https://x.com) and `code`
+
+===== Markdown → BlockquoteLines =====
+Expect: each line prefixed with >
+
+quote me
+also me
+
+===== Markdown → UnblockquoteLines =====
+Expect: leading > removed
+
+> quoted
+> still
+
+===== Markdown → HorizontalRule =====
+Expect: selection replaced/augmented with --- rule
+
+Section above
+
+# ############################################################################
+# EXTRACT (copyResult — check clipboard)
+# ############################################################################
+
+===== Extract → ExtractEmails =====
+Expect clipboard: a@example.com and B@Example.com (unique)
+
+Contact a@example.com and B@Example.com
+See also a@example.com again
+
+===== Extract → ExtractUrls =====
+Expect clipboard: one URL per line
+
+See https://example.com/path and http://foo.bar/x?y=1
+
+===== Extract → ExtractNumbers =====
+Expect clipboard: 42 / 3.14 / -7 (as matched)
+
+Price 42 and 3.14 plus -7 items
+
+===== Extract → ExtractHashtags =====
+Expect clipboard: #tag / #Another
+
+Talk about #tag and #Another tag.
+
+===== Extract → ExtractIPs =====
+Expect clipboard: 192.168.0.1 / 10.0.0.2
+
+Host 192.168.0.1 and gateway 10.0.0.2 online
+
+===== Extract → ExtractDates =====
+Expect clipboard: dates as matched by the tool
+
+Meeting on 2024-01-15 and also 15/01/2024 or Jan 15, 2024
+
+===== Extract → ExtractPhones =====
+Expect clipboard: phone-like numbers
+
+Call +30 210 1234567 or (555) 123-4567 today
+
+===== Extract → ExtractQuotes =====
+Expect clipboard: quoted strings only
+
+He said "hello" and then 'goodbye' to all.
+
+===== Extract → ExtractFilePaths =====
+Expect clipboard: Windows/Unix-looking paths
+
+Open C:\Users\Public\file.txt and also /home/user/docs/readme.md
+
+# ############################################################################
+# REGEX
+# ############################################################################
+
+===== Regex → RegexReplacePrompt =====
+Pattern: (\w+)
+Replacement: [$1]
+Expect: each word wrapped in brackets
+
+one two three
+
+===== Regex → RegexExtractPrompt =====
+Pattern: \d+
+Expect clipboard: 10 / 20 / 30
+
+ids 10 and 20 then 30
+
+===== Regex → KeepMatchingLines =====
+Pattern: apple
+Expect: only lines that contain "apple"
+
+banana
+apple pie
+orange
+crabapple
+grape
+
+===== Regex → KeepMatchingLines (case-insensitive) =====
+Pattern: (?i)lorem
+Expect: all lines with lorem/Lorem
+
+Lorem Ipsum
+What is Lorem Ipsum?
+Short line without the word
+Lorem Ipsum is simply dummy text for this test.
+Another line with no match
+Contrary to popular belief, Lorem Ipsum is not random.
+
+===== Regex → RemoveMatchingLines =====
+Pattern: ^#
+Expect: only non-comment lines remain
+
+# comment one
+keep me
+# comment two
+also keep
+
+# ############################################################################
+# CODE
+# ############################################################################
+
+===== Code → QuoteDouble =====
+Expect: "hello \"world\"" style escaping of inner quotes
+
+hello "world"
+
+===== Code → QuoteSingle =====
+Expect: 'hello' with doubled inner singles if any
+
+it's fine
+
+===== Code → Unquote =====
+Expect: outer quotes stripped
+
+"already quoted"
+'also quoted'
+
+===== Code → EscapeJsonString =====
+Expect: JSON-safe escaped string (quotes, backslashes, newlines)
+
+line1
+line2 with "quotes" and \path
+
+===== Code → UnescapeJsonString =====
+Expect: real newline / quotes restored
+
+line1\nline2 with \"quotes\"
+
+===== Code → ToAHKContinuation =====
+Expect: AHK continuation-section friendly quoting
+
+first line
+second line
+third line
+
+===== Code → SqlQuoteList =====
+Expect: 'apple','banana','cherry' (SQL IN-list style)
+
+apple
+banana
+cherry
+
+===== Code → CommentLinesAHK =====
+Expect: each line prefixed with ;
+
+MsgBox "a"
+Sleep 100
+
+===== Code → CommentLinesSlash =====
+Expect: each line prefixed with //
+
+const x = 1
+const y = 2
+
+===== Code → UncommentLines =====
+Expect: leading ; or // removed
+
+; MsgBox "a"
+// const x = 1
+
+# ############################################################################
+# PATH
+# ############################################################################
+
+===== Path → PathToUnix =====
+Expect: forward slashes
+
+C:\Users\Public\Docs\file.txt
+D:\data\report.csv
+
+===== Path → PathToWindows =====
+Expect: backslashes
+
+C:/Users/Public/Docs/file.txt
+/home/user/docs/file.txt
+
+===== Path → Basename =====
+Expect: file.txt / report.csv
+
+C:\Users\Public\Docs\file.txt
+/home/user/docs/report.csv
+
+===== Path → Dirname =====
+Expect: directory portion only
+
+C:\Users\Public\Docs\file.txt
+/home/user/docs/report.csv
+
+===== Path → RemoveExtension =====
+Expect: file / report (no .txt / .csv)
+
+C:\Users\Public\Docs\file.txt
+report.csv
+
+===== Path → EnsureTrailingSlash =====
+Expect: trailing \ or / added if missing
+
+C:\Users\Public\Docs
+/home/user/docs
+
+===== Path → QuotePath =====
+Expect: paths wrapped in quotes (spaces safe)
+
+C:\Program Files\App\bin
+/home/user/My Documents
+
+===== Path → UrlEncode =====
+Expect: percent-encoded string
+
+hello world & more=1
+
+===== Path → UrlDecode =====
+Expect: hello world & more=1
+
+hello%20world%20%26%20more%3D1
+
+# ############################################################################
+# LINE ENDINGS (diagnostics)
+# ############################################################################
+
+What you *see* as a new line is not always a newline character:
+
+| Source bytes | Wrong (delete CR) | Correct (NormalizeNewlines / _splitLines) |
+|--------------|-------------------|-------------------------------------------|
+| LF (\n) | OK | OK |
+| CRLF (\r\n) | OK | OK |
+| CR only (\r) | lines JOIN | becomes \n — OK |
+| soft wrap (no \n/\r) | still one line | still one line |
+
+===== Diagnose → CountCharsWordsLines + KeepMatchingLines =====
+Select this block, run Text → CountCharsWordsLines (copyResult).
+Then try Regex → KeepMatchingLines with pattern: .
+Expect: ~3 matching lines if newlines are real; 1 line if soft wrap / CR-only.
+
+line-one
+line-two
+line-three

@@ -1,254 +1,121 @@
-# AutoHotkey v2 Text Transformer CLI / Menu
+# AutoHotkey v2 Text Transformer
 
-An advanced AutoHotkey v2 text manipulation framework designed to capture highlighted text sequences instantly, run chainable structural formatting routines, and output cleanly parsed Markdown tables, sanitised JSON objects, or formatted text paragraphs back into your active window.
+Capture selected text, run a pure string transformer (or a chain of them), and paste or copy the result. Driven by hotkeys and a searchable menu.
 
-## 📋 Table of Contents
-- [Prerequisites](#prerequisites)
-- [Project Architecture](#project-architecture)
-- [How It Works](#how-it-works)
-- [Usage Manual](#usage-manual)
-- [Developer Guide: Adding Custom Routines](#developer-guide-adding-custom-routines)
+## Prerequisites
 
----
+- **AutoHotkey v2.0+**
+- Libraries in `lib/`:
+  - `lib/cJSON.ahk` — JSON load/dump
+  - `lib/AHK-MenuBuilder.ahk` — nested menus with Ctrl+Click pinning
 
-## 🛠️ Prerequisites
+## How it works
 
-This tool requires the execution layer of **AutoHotkey v2.0+** and targets dependency libraries located inside the `lib/` directory relative to the script:
-1. `lib/cJSON.ahk` - Handles programmatic compilation and validation of raw JSON payloads.
-2. `lib/ahk-MenuBuilder.ahk` - Generates cleanly indexed UI context menus on-the-fly.
+```
+[Highlight text] → hotkey / menu → ApplyFormatting
+  1. Backup clipboard
+  2. Copy selection
+  3. Run transformer(s)
+  4. Apply output mode (replace, copy, preview, …)
+  5. Restore clipboard (when mode requires it)
+  6. Append to format_history.log
+```
 
----
+Transformers are pure: `(text) => text`. They must not touch the clipboard unless they are intentional extractors used with `"copyResult"`.
 
-## 📂 Project Architecture
+## Hotkeys
 
-The core architecture follows a decoupled input-process-output model:
+| Hotkey | Action |
+|--------|--------|
+| `F1` | `SentencePerLine` (replace selection) |
+| `F2` | `RemoveSentenceBreaks` (replace selection) |
+| `` ` `` | Open the transformer menu |
 
-* **Trigger Hotkeys / Menus:** Listens for target keyboard actions (`F1`, `F2`, or `` ` ``).
-* **The Global Orchestrator (`ApplyFormatting`):** Intercepts clipboard focus data, backs up existing clipboard structures safely, executes custom data operations, pastes results, and gracefully restores your historical clipboard history.
-* **Pure Mutation Parsers:** Pure text manipulation routines (e.g., `TableToJSON`, `indentedListToTable`). They never manipulate system operations directly—they consume an input string string and return a modified output string.
+## Output modes
 
----
+Pass as the second argument to `ApplyFormatting` / `.Bind`:
 
-## 🚀 How It Works
+| Mode | Behavior |
+|------|----------|
+| `replace` | Paste result over selection; restore clipboard |
+| `answerBelow` | Insert result two lines below selection |
+| `insertAbove` | Insert result on the line above |
+| `copyResult` | Put result on clipboard only |
+| `pasteAndKeep` | Paste result; leave it on clipboard |
+| `clipboardAppend` | Append result under previous clipboard text |
+| `preview` | Tooltip preview; restore clipboard |
 
-You are completely right to call that out. I missed a glaring logical error in the original implementation of indentedListToTable.
+## Menu catalog
 
-Inside that function, the code was running child := Trim(lines[j]) before checking if it started with indentation spaces ("  - "). Because Trim() strips away all leading whitespace, the structural checks failed entirely, causing the nested items to be skipped. Furthermore, your sample input contains 3 levels of nesting (tabs/multiple spaces), which the old rigid spacing checks couldn't adapt to.
+Root is three domain columns. Submenu columns only where a group is long (Table / JSON / Lines).
 
-Here is the breakdown of the fix, new custom utilities to power up your toolkit, and a comprehensive README.md to help you maintain and extend this system.
+**Column 1 — structure**
+- **Sentence** — per-line / unwrap / wrap / paragraph / punctuation spacing
+- **Table** — prettify, sort/delete column, TSV, flatten; list/CSV/JSON converters
+- **JSON** — pretty/minify/flatten/sort keys/values; table/CSV/list/array converters
+- **List** — bullets, numbers, checkboxes, indent, path flatten
 
-The Fix: Robust List-to-Table Parser
-Replace your existing indentedListToTable function with this updated version. It utilizes flexible regular expressions to correctly identify top-level bullets versus indented sub-items regardless of whether you use spaces or raw tabs (\t), flattening all sub-children into sequential table columns.
+**Column 2 — prose**
+- **Text** — case, slugify, quotes, Greek→Latin, counts
+- **Lines** — trim/join/split/sort/dedupe/align/indent
+- **Markdown** — wrap marks, headings, links, blockquote, HR (tables live under Table)
 
-AutoHotkey
-indentedListToTable(listText, MaxColumns := "") {
-    lines := StrSplit(listText, "`n")
-    table := []
-    maxCols := 0
-    currentRow := ""
+**Column 3 — extract / code**
+- **Extract** — emails, urls, numbers, tags, IPs, dates, phones, quotes, paths
+- **Regex** — prompt replace/extract, keep/remove matching lines
+- **Code** — quotes, JSON escape, SQL list, AHK/slash comments
+- **Path** — slash style, basename/dirname, trailing slash, quote, URL encode
 
-    for _, line in lines {
-        ; Detect top-level items: no leading spaces/tabs, starts with a bullet character
-        if RegExMatch(line, "^[-*•]\s+(.*)$", &m) {
-            if (currentRow)
-                table.Push(currentRow)
-            currentRow := [Trim(m[1])]
-        }
-        ; Detect indented child items: leading whitespace followed by a bullet character
-        else if RegExMatch(line, "^\s+[-*•]\s+(.*)$", &m) {
-            if (currentRow) {
-                currentRow.Push(Trim(m[1]))
-            }
-        }
-    }
-    ; Push the trailing final row
-    if (currentRow)
-        table.Push(currentRow)
+Hotkeys `F1` / `F2` still call SentencePerLine / RemoveSentenceBreaks directly.
 
-    if table.Length = 0
-        return ""
+## Pinning
 
-    ; Calculate natural max column length dynamically
-    for _, row in table
-        maxCols := Max(maxCols, row.Length)
+- **Ctrl+Click** a menu item to pin it to the top (Ctrl+Click a pin to unpin).
+- **Pins** submenu:
+  - *Persist pins across sessions* — save to `menu_pins.txt` (cumulative)
+  - *Session pins only* — memory only for this run
+  - *Clear session pins* — drop pins added this run (keep ones loaded from disk)
+  - *Clear all pins* — wipe pins and the save file
 
-    if MaxColumns = "" {
-        temp := InputBox("Maximum columns (top + children)? Natural max found: " maxCols, "Max Columns", , maxCols)
-        if temp.Result != "OK"
-            return ""
-        MaxColumns := temp.Value + 0
-    }
+```autohotkey
+builder := MenuBuilder({ pinMode: "persist", pinFile: A_ScriptDir "\menu_pins.txt" })
+BuildMenu()
+builder.AddPinMenu()
+builder.LoadPins()
+```
 
-    ; Pad all rows to match targeted max columns
-    for _, row in table {
-        while row.Length < MaxColumns
-            row.Push("")
-    }
+## Adding a transformer
 
-    ; Build structural markdown table
-    md := "|"
-    Loop MaxColumns
-        md .= " Column " A_Index " |"
-    md .= "`n|"
-    Loop MaxColumns
-        md .= "--------|"
-    md .= "`n"
-
-    for _, row in table
-        md .= "| " JoinArray(" | ", row) " |`n"
-
-    return md
-}
-Recommended Functions to Add
-To maximize the utility of a quick-access text formatting routine, here are two highly practical functions you should drop into your workflow:
-
-1. Sort and Deduplicate Lines
-Invaluable for handling messy code blocks, variable assignments, or raw extracted text data lists.
-
-AutoHotkey
-SortAndDeduplicate(text) {
-    lines := StrSplit(text, "`n")
-    uniqueMap := Map()
-    sortedArray := []
-    
-    for _, line in lines {
-        cleaned := Trim(line, "`r`n ")
-        if cleaned != "" && !uniqueMap.Has(cleaned) {
-            uniqueMap[cleaned] := true
-            sortedArray.Push(cleaned)
-        }
-    }
-    
-    ; Internal alpha sorting algorithm
-    for i in [1, sortedArray.Length] {
-        Loop sortedArray.Length - 1 {
-            idx := A_Index
-            if (StrCompare(sortedArray[idx], sortedArray[idx+1]) > 0) {
-                temp := sortedArray[idx]
-                sortedArray[idx] := sortedArray[idx+1]
-                sortedArray[idx+1] := temp
-            }
-        }
-    }
-    
-    return JoinArray("`n", sortedArray)
-}
-2. URL Slugify
-Converts any text string into a clean, lower-cased URL-friendly slug (replaces spaces/special chars with hyphens). Great for developers and file organization.
-
-AutoHotkey
-Slugify(text) {
-    slug := StrLower(text)
-    slug := RegExReplace(slug, "[^a-z0-9\s-]", "") ; Strip non-alphanumeric
-    slug := RegExReplace(slug, "[\s_]+", "-")     ; Convert spaces and underscores to hyphens
-    slug := RegExReplace(slug, "-{2,}", "-")       ; Remove double hyphens
-    return Trim(slug, "-")
-}
-Remember to bind them within your BuildMenu() wrapper if you choose to adopt them:
-
-AutoHotkey
-builder.add("Text", "Sort and Deduplicate", ApplyFormatting.Bind(SortAndDeduplicate, true, false, true))
-builder.add("Text", "Slugify Text", ApplyFormatting.Bind(Slugify, true, false, true))
-Script documentation (README.md)
-Save this documentation layout as README.md alongside your script files so you can easily reference it later or track changes.
-
-Markdown
-# AutoHotkey v2 Text Transformer CLI / Menu
-
-An advanced AutoHotkey v2 text manipulation framework designed to capture highlighted text sequences instantly, run chainable structural formatting routines, and output cleanly parsed Markdown tables, sanitised JSON objects, or formatted text paragraphs back into your active window.
-
-## 📋 Table of Contents
-- [Prerequisites](#prerequisites)
-- [Project Architecture](#project-architecture)
-- [How It Works](#how-it-works)
-- [Usage Manual](#usage-manual)
-- [Developer Guide: Adding Custom Routines](#developer-guide-adding-custom-routines)
-
----
-
-## 🛠️ Prerequisites
-
-This tool requires the execution layer of **AutoHotkey v2.0+** and targets dependency libraries located inside the `lib/` directory relative to the script:
-1. `lib/cJSON.ahk` - Handles programmatic compilation and validation of raw JSON payloads.
-2. `lib/ahk-MenuBuilder.ahk` - Generates cleanly indexed UI context menus on-the-fly.
-
----
-
-## 📂 Project Architecture
-
-The core architecture follows a decoupled input-process-output model:
-
-* **Trigger Hotkeys / Menus:** Listens for target keyboard actions (`F1`, `F2`, or `` ` ``).
-* **The Global Orchestrator (`ApplyFormatting`):** Intercepts clipboard focus data, backs up existing clipboard structures safely, executes custom data operations, pastes results, and gracefully restores your historical clipboard history.
-* **Pure Mutation Parsers:** Pure text manipulation routines (e.g., `TableToJSON`, `indentedListToTable`). They never manipulate system operations directly—they consume an input string string and return a modified output string.
-
----
-
-## 🚀 How It Works
-
-[Highlight Text] -> Press Trigger -> [ApplyFormatting Wrapper]
-│
-┌──────────────────────────────────────┴─────────────────────────────────────┐
-▼                                      ▼                                     ▼
-
-Backup Clipboard                2. Run Target Transformer             3. Paste Clean Data
-(Saves current clip data)         (Executes text manipulation)          (Restores old clip history)
-
-
----
-
-## 📖 Usage Manual
-
-### Hotkey Triggers
-* **`F1`**: Triggers `SentencePerLine`. Strips awkward line fragmentation and places one sentence on each line.
-* **`F2`**: Triggers `RemoveSentenceBreaks`. Reconstructs layout paragraphs broken by hard wrapped layouts.
-* **`` ` `` (Backtick)**: Spawns the dynamic interactive UI search menu tracking your full catalog of parsers.
-
-### Format Types Covered
-* **Markdown Lists <─> Tables**: Transmutes messy hierarchies into analytical columns or unified linear flat records.
-* **JSON Transformations**: Seamless conversion steps linking nested key-value objects directly into neat markdown arrays.
-
----
-
-## 💻 Developer Guide: Adding Custom Routines
-
-Extending this script is straightforward thanks to its functional design. Follow these two distinct steps:
-
-### Step 1: Write a Pure Transformer Function
-Add a new function near the bottom of your script file. Ensure that it consumes a single string argument and consistently passes back an adjusted string.
-
-> ⚠️ **Rule:** Do not invoke `A_Clipboard` or external copy operations manually within your string function unless it's a specialty extractor block.
+### 1. Pure function
 
 ```autohotkey
 ReverseText(text) {
     chars := StrSplit(text)
     reversed := ""
-    Loop chars.Length {
+    Loop chars.Length
         reversed .= chars[chars.Length - A_Index + 1]
-    }
     return reversed
 }
 ```
 
-Step 2: Bind the New Transformer to the UI
-Inside the BuildMenu() block, declare a new array binding utilizing the ApplyFormatting.Bind() wrapper to inject the function directly into the context menu:
+### 2. Register in `BuildMenu()`
 
-```AutoHotkey
-BuildMenu() {
-    global builder
-    ; ... Existing menu definitions ...
-    
-    ; Add your new category group or standalone item:
-    builder.add("Custom", "Reverse Selected Text", ApplyFormatting.Bind(ReverseText, true, false, true))
-}
+```autohotkey
+builder.add("Custom", "Reverse Selected Text", ApplyFormatting.Bind(ReverseText, "replace"))
 ```
 
+| Argument | Meaning |
+|----------|---------|
+| Submenu name | Blank (`,"Name"`) = root item; `"JSON"` = under JSON submenu |
+| Item name | Label shown in the menu |
+| Callback | `ApplyFormatting.Bind(fn, mode)` or `.Bind([fn1, fn2], mode)` for a chain |
 
-$$\text{builder.add(SubmenuName, MenuItemName, CallbackFunction)}$$
+## SentencePerLine notes
 
+Protects code fences, tables, URLs, and list lines, then shields abbreviations before splitting on `.!?` plus whitespace:
 
-| Argument Pos | Parameter Name   | What it Represents / Controls|
-| ------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Argument 1   | SubmenuName      | The Menu Hierarchy Group. If left blank (e.g., , "SentencePerLine"), the item is placed directly on the root tier of the pop-up menu. If given a string like "JSON", it generates a cascading flyout submenu titled "JSON" and drops the option inside it. |
-| Argument 2   | MenuItemName     | The UI Display Text. This is the literal string name shown inside the graphical menu list that you click on.                                                                                                                                               |
-| Argument 3   | CallbackFunction | The Execution Target. The payload function that triggers when that item is selected. Because your wrapper requires explicit runtime parameters passed to it, .Bind() creates a callable object containing those preset execution details ahead of time.    |
+- English: `Mr.`, `e.g.`, `i.e.`, `U.S.`, `Ph.D.`, …
+- Greek: `π.χ.`, `λ.χ.`, `κ.λπ.`, `κ.ά.`, `κ.ο.κ.`, `δηλ.`, `κτλ.`, `βλ.`, `π.Χ.`, `μ.Χ.`, …
+- Single-letter initials: `H. Rackham`, `Α. Παπαδόπουλος`, `J. R. R. Tolkien`
+
+Soft-wrapped lines are joined first via `JoinSoftLineBreaks`. Semicolons are not treated as sentence ends.

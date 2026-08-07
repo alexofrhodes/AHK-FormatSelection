@@ -948,3 +948,65 @@ output:
 BuildMenu()
 BuildSnippetsMenu()
 builder.add()
+
+2026-08-07 09:34:52
+====================
+selection:
+Build enu()
+Build ippetsMenu()
+
+--------------------------
+output:
+Build enu()
+build ippetsmenu()
+
+2026-08-07 09:35:37
+====================
+selection:
+Build enu()
+build ippetsmenu()
+
+--------------------------
+output:
+BUILD ENU()
+BUILD IPPETSMENU()
+
+2026-08-07 09:47:13
+====================
+selection:
+Build enu()
+build ippetsmenu()
+
+--------------------------
+output:
+BUILD ENU()
+BUILD IPPETSMENU()
+
+2026-08-07 09:47:48
+====================
+selection:
+builder.add
+
+--------------------------
+output:
+BUILDER.ADD
+
+2026-08-07 09:47:55
+====================
+selection:
+builder.add
+
+--------------------------
+output:
+BUILDER.ADD
+
+2026-08-07 09:48:45
+====================
+selection:
+BUILD ENU()
+BUILD IPPETSMENU()
+BUILDER.ADD()
+
+--------------------------
+output:
+BUILD ENU() BUILD IPPETSMENU() BUILDER.ADD()

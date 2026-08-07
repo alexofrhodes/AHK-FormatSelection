@@ -1164,3 +1164,11 @@ body {
 3. Click the new snippet item to insert it over a selection
 4. Use Open Snippets folder / Open folder in submenus
 5. Settings → Open script folder (works when compiled too)
+
+===== Hotkeys (Shift+Click) =====
+1. Open menu, Shift+Click any transformer (not Alt — menus steal Alt)
+2. Hotkey GUI appears — press a combo, OK / Clear / Cancel
+3. Root menu shows a Hotkeys column with [F3] Name
+4. Original submenu item also shows the [F3] prefix
+5. Settings: persist/session hotkeys, Clear all hotkeys
+6. Defaults: F1 = SentencePerLine, F2 = RemoveSentenceBreaks (first run)

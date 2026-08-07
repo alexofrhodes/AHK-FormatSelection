@@ -1,132 +1,152 @@
-# AutoHotkey v2 Text Transformer
+# FormatSelection
 
-Capture selected text, run a pure string transformer (or a chain of them), and paste or copy the result. Driven by hotkeys and a searchable menu.
+Select text anywhere on Windows, transform it, and paste the result back — via a popup menu or your own hotkeys.
 
-## Prerequisites
+Requires **AutoHotkey v2.0+**. Run `formatSelection.ahk`, or use a compiled `FormatSelection.exe` in the same folder (data files stay next to the script/exe via `A_ScriptDir`).
 
-- **AutoHotkey v2.0+**
-- Libraries in `lib/`:
-  - `lib/cJSON.ahk` — JSON load/dump
-  - `lib/AHK-MenuBuilder.ahk` — nested menus with Ctrl+Click pinning
-  - `lib/formatExtra.ahk` — extended catalog (Case, Encode, HTML, Numbers, Date, Greek, Find, …)
+## Quick start
+
+1. Highlight text in any app.
+2. Press the **menu hotkey** (default `` ` `` / backtick) to open the menu.
+3. Pick a transformer — the selection is replaced (or copied, for extractors).
+
+Selection is captured **when you open the menu** (before the popup steals focus). Assigned hotkeys wait for modifiers to release, then copy and run.
+
+Change the menu hotkey anytime: **Settings → Change menu hotkey…**
+
+## Gestures
+
+| Action | Effect |
+|--------|--------|
+| Menu hotkey (default `` ` ``) | Capture selection → open menu |
+| Click item | Run transformer |
+| **Ctrl+Click** | Pin / unpin (Pins column at root) |
+| **Shift+Click** | Assign / clear a hotkey (Hotkey GUI; **not Alt** — menus steal Alt) |
+| Your hotkey | Capture selection → run that transformer |
+
+Default seeds (first run only, when no item hotkeys are stored yet):
+
+| Key | Transformer |
+|-----|-------------|
+| `F1` | SentencePerLine |
+| `F2` | RemoveSentenceBreaks |
+
+Reassign or clear them anytime with Shift+Click.
+
+## Pins and hotkeys
+
+Root menu leads with two favorite strips (when non-empty):
+
+1. **Pins** — one-click access without opening a submenu (`📌 Name`)
+2. **Hotkeys** — every bound item as `[F3] Name` (also prefixed on the original submenu entry)
+
+Pins and hotkeys are independent: pin for visibility, hotkey to skip the menu. You can use both on the same item.
+
+**Settings** (end of menu):
+
+- Change menu hotkey
+- Persist vs session-only for pins and for hotkeys (separate toggles)
+- Clear session/all pins; clear all hotkeys
+- Open / clear `format_history.log`
+- Open script folder
+- About (email + GitHub links)
+
+All of that (except the log) lives in one file next to the script:
+
+| File | Purpose |
+|------|---------|
+| `FormatSelection.ini` | `[Settings]` MenuHotkey, PinMode, HotkeyMode; `[Pins]` / `[Hotkeys]` numbered lists |
+
+## Snippets
+
+Folder: `Snippets\` (created automatically under the script directory).
+
+- **Add selection…** — save the current selection; name may be `note.txt` or `html\header.html` (subfolders created; default extension `.txt`)
+- **Open Snippets folder** / **Open folder** — Explorer
+- Click a snippet file — insert its contents over the selection
+- Nested folders become nested submenus
+
+## Menu groups
+
+Favorites (Pins / Hotkeys) sit at the root when present. Domain groups are multi-column:
+
+**Structure** — Sentence, Table, JSON, List, CSV  
+**Prose** — Text, Case, Lines, Markdown, Greek  
+**Data** — Numbers, Date, Encode, HTML (incl. minify/prettify HTML & CSS), Find, Snippets  
+**Dev** — Extract, Regex, Code, Path, Settings  
+
+Extractors and stats use **copyResult** (clipboard + short tooltip), not replace.
 
 ## How it works
 
 ```
-[Highlight text] → hotkey / menu → ApplyFormatting
+selection → ApplyFormatting
   1. Backup clipboard
-  2. Copy selection (menu hotkey captures *before* the popup)
-  3. Run transformer(s)
-  4. Apply output mode (replace, copy, preview, …)
-  5. Restore clipboard (when mode requires it)
-  6. Append to format_history.log
+  2. Use pending selection (or Ctrl+C)
+  3. Normalize newlines (CRLF / CR → LF)
+  4. Run pure transformer(s): (text) => text
+  5. Paste / copy / preview per mode
+  6. Restore clipboard when needed
+  7. Append format_history.log
 ```
 
-Transformers are pure: `(text) => text`. They must not touch the clipboard unless they are intentional extractors used with `"copyResult"`.
+Libraries:
 
-## Hotkeys
+| File | Role |
+|------|------|
+| `lib/cJSON.ahk` | JSON load/dump |
+| `lib/AHK-MenuBuilder.ahk` | Nested menus, pins, hotkeys, columns |
+| `lib/formatExtra.ahk` | Extra transformers (Case, Encode, HTML, …) |
 
-| Hotkey | Action |
-|--------|--------|
-| `F1` | `SentencePerLine` (replace selection) |
-| `F2` | `RemoveSentenceBreaks` (replace selection) |
-| `` ` `` | Capture selection, then open the transformer menu |
+### Output modes
 
-## Output modes
-
-Pass as the second argument to `ApplyFormatting` / `.Bind`:
+Second argument to `ApplyFormatting` / `.Bind`:
 
 | Mode | Behavior |
 |------|----------|
-| `replace` | Paste result over selection; restore clipboard |
-| `answerBelow` | Insert result two lines below selection |
-| `insertAbove` | Insert result on the line above |
-| `copyResult` | Put result on clipboard only |
-| `pasteAndKeep` | Paste result; leave it on clipboard |
-| `clipboardAppend` | Append result under previous clipboard text |
+| `replace` | Paste over selection; restore clipboard |
+| `copyResult` | Clipboard only (extractors) |
+| `pasteAndKeep` | Paste; leave result on clipboard |
+| `clipboardAppend` | Append under previous clipboard |
+| `answerBelow` | Insert two lines below |
+| `insertAbove` | Insert on the line above |
 | `preview` | Tooltip preview; restore clipboard |
-
-## Menu catalog
-
-Root is **four** domain columns. Submenu columns where a group is long.
-
-**Column 1 — structure**
-- **Sentence** — per-line / unwrap / wrap / punctuation / guillemets / ellipsis
-- **Table** — prettify, sort/insert/move/filter columns, flatten, list/JSON converters
-- **JSON** — pretty/minify/flatten/keys/values/array tools, type summary
-- **List** — bullets, numbers, letters, roman, checkboxes, comma convert, flatten
-- **CSV** — md/json/tsv converters, select columns, header, SQL INSERT, fix quotes
-
-**Column 2 — prose**
-- **Text** — case, slugify, quotes, reverse, diacritics, truncate/repeat, Greek→Latin
-- **Case** — camel/pascal/snake/kebab/constant/dot + toggles
-- **Lines** — trim/join/sort/shuffle/pad/center/filter/align
-- **Markdown** — wraps, headings, links/images, TOC, footnotes, strip links
-- **Greek** — transliterate both ways, tonos strip, greeklish
-
-**Column 3 — data**
-- **Numbers** — sum/stats, pad, increment, thousands, roman, bytes
-- **Date** — normalize ISO, unix, sort, add days, today/now
-- **Encode** — Base64, hex, unicode, HTML entities, ROT13, URL, backslashes
-- **HTML** — strip tags, wrap, md convert, entities, attr extract; **minify/prettify HTML & CSS**
-- **Find** — literal replace, surround, between, tabs/spaces
-- **Snippets** — folder-backed (`Snippets\`); add selection, open folders, insert on click
-
-**Column 4 — extract / code**
-- **Extract** — emails, urls, numbers, tags, IPs, dates, phones, quotes, paths, GUIDs, colors, domains, words, duplicates
-- **Regex** — replace/extract, keep/remove/non-matching, count, split, replace-first
-- **Code** — quotes, escapes, AHK/JS/Python wrappers, comments, arrays
-- **Path** — slash style, basename/dirname, join/split, file URLs, extensions
-- **Settings** — about, pin mode, open/clear log, **open script folder** (`A_ScriptDir`, works compiled)
-
-## Pinning
-
-- **Ctrl+Click** a menu item to pin it to the top (Ctrl+Click a pin to unpin).
-- **Settings** submenu:
-  - *Persist pins across sessions* — save to `menu_pins.txt` (choice persisted in `menu_pinmode.txt`)
-  - *Session pins only*
-  - *Clear session pins* / *Clear all pins*
-  - *Open log* / *Clear log*
-  - *About...*
 
 ## Adding a transformer
 
-### 1. Pure function
+1. Pure function (prefer `lib/formatExtra.ahk`):
 
 ```autohotkey
 ReverseText(text) {
-    chars := StrSplit(text)
-    reversed := ""
-    Loop chars.Length
-        reversed .= chars[chars.Length - A_Index + 1]
-    return reversed
+    out := ""
+    Loop Parse RTrim(text, "`r`n")
+        out := A_LoopField . out
+    return out
 }
 ```
 
-Prefer adding new catalog functions in `lib/formatExtra.ahk`.
-
-### 2. Register in `BuildMenu()`
+2. Register in `BuildMenu()`:
 
 ```autohotkey
-builder.add("Custom", "Reverse Selected Text", ApplyFormatting.Bind(ReverseText, "replace"))
+builder.add("Custom", "Reverse Text", ApplyFormatting.Bind(ReverseText, "replace"))
 ```
 
 | Argument | Meaning |
 |----------|---------|
-| Submenu name | Blank (`,"Name"`) = root item; `"JSON"` = under JSON submenu |
-| Item name | Label shown in the menu |
-| Callback | `ApplyFormatting.Bind(fn, mode)` or `.Bind([fn1, fn2], mode)` for a chain |
+| Folder | `""` / omit = root; `"JSON"` or `["A","B"]` = submenu path |
+| Name | Menu label (stable identity for pins/hotkeys) |
+| Callback | `ApplyFormatting.Bind(fn, mode)` or `.Bind([fn1, fn2], mode)` |
 
-## SentencePerLine notes
+Avoid RegExReplace Func callbacks unless you target AHK v2.1+; use match loops on v2.0.
 
-Protects code fences, tables, URLs, and list lines, then shields abbreviations before splitting on `.!?` plus whitespace:
+## Tips
 
-- English: `Mr.`, `e.g.`, `i.e.`, `U.S.`, `Ph.D.`, …
-- Greek: `π.χ.`, `λ.χ.`, `κ.λπ.`, `κ.ά.`, `κ.ο.κ.`, `δηλ.`, `κτλ.`, `βλ.`, `π.Χ.`, `μ.Χ.`, …
-- Single-letter initials: `H. Rackham`, `Α. Παπαδόπουλος`, `J. R. R. Tolkien`
+**SentencePerLine** protects code fences, tables, URLs, and list lines; shields abbreviations (`Mr.`, `e.g.`, Greek `π.χ.`, `δηλ.`, …) and initials (`H. Rackham`); joins soft line breaks first. Semicolons are not sentence ends.
 
-Soft-wrapped lines are joined first via `JoinSoftLineBreaks`. Semicolons are not treated as sentence ends.
+**Line endings:** processing normalizes to LF. Soft-wrapped lines with no real newline stay one line (relevant for KeepMatchingLines).
 
-## Manual tests
+**Manual tests:** [`test.txt`](test.txt) — select one `=====` block at a time and run the named tool.
 
-See [`test.txt`](test.txt) for per-function fixtures (select one `=====` block at a time).
+## Author
+
+Alex of Rhodes — [alexofrhodes@gmail.com](mailto:alexofrhodes@gmail.com) · [github.com/alexofrhodes](https://github.com/alexofrhodes)

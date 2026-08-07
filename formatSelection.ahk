@@ -5,17 +5,22 @@
 #Include lib/ahk-MenuBuilder.ahk
 #Include lib/formatExtra.ahk
 
-; pinMode: "session" | "persist" (cumulative across runs via menu_pins.txt)
-global builder := MenuBuilder({ pinMode: "persist" })
+; pinMode: "session" | "persist" — all settings in FormatSelection.ini
+global g_iniFile := A_ScriptDir "\FormatSelection.ini"
+global builder := MenuBuilder({ pinMode: "persist", iniFile: g_iniFile })
 ; Selection must be captured BEFORE the popup menu runs — after a click,
 ; many apps have already lost the highlight / focus, so Ctrl+C is empty.
 global g_pendingText := ""
 global g_targetHwnd := 0
+global g_menuHotkey := ""
+global g_menuHotkeyReg := ""
 
 BuildMenu()
 builder.add()
 BuildSnippetsMenu()
 
+builder.add("Settings", "Change menu hotkey...", (*) => ChangeMenuHotkey())
+builder.add("Settings")
 builder.add("Settings", "About...", (*) => ShowAbout())
 builder.add("Settings")
 builder.AddPinMenu("Settings")
@@ -24,29 +29,165 @@ builder.add("Settings", "Open log", (*) => OpenLog())
 builder.add("Settings", "Clear log", (*) => ClearLog())
 builder.add("Settings", "Open script folder", (*) => OpenScriptFolder())
 builder.LoadPins()
+builder.SetHotkeyRunner(RunMenuActionWithCapture)
+builder.LoadHotkeys()
+; Seed F1/F2 only when no item hotkeys are stored yet
+if builder.HotkeyCount() = 0 {
+    builder.EnsureDefaultHotkey("|sentence`tSentencePerLine", "F1")
+    builder.EnsureDefaultHotkey("|sentence`tRemoveSentenceBreaks", "F2")
+}
 
 ; ======================================================
 ; MENU HOTKEYS
 ; ======================================================
 
-; personal shortcuts for frequently used functions - these can be customized or removed as desired
-F1:: ApplyFormatting(SentencePerLine, "replace")
-F2:: ApplyFormatting(RemoveSentenceBreaks, "replace")
-
-; open menu — grab selection + target window first
-`:: ShowFormatMenu()
-
 ShowFormatMenu() {
-    global g_pendingText, g_targetHwnd, builder
+    global g_pendingText, g_targetHwnd, builder, g_menuHotkey
     g_targetHwnd := WinExist("A")
     clipSaved := A_Clipboard
     g_pendingText := CopySelection()
     A_Clipboard := clipSaved
     if g_pendingText = "" {
-        ToolTip("FormatSelection: select text first, then press ``")
+        hint := g_menuHotkey != "" ? g_menuHotkey : Chr(96)
+        ToolTip("FormatSelection: select text first, then press " hint)
         SetTimer(() => ToolTip(), -2000)
     }
     builder.Show()
+}
+
+RegisterMenuHotkey(spec, save := true) {
+    global g_menuHotkey, g_menuHotkeyReg, g_iniFile, builder
+    spec := Trim(spec)
+    if spec = ""
+        spec := Chr(96)
+    if builder.IsHotkeySpecUsed(spec) {
+        MsgBox("That hotkey is already assigned to a menu item.", "Menu hotkey", 48)
+        return false
+    }
+    reg := builder.RegisterSpec(spec)
+    if g_menuHotkeyReg != "" {
+        try Hotkey(g_menuHotkeyReg, "Off")
+    }
+    ; Fat-arrow Func — bare function refs can fail as Hotkey callbacks in v2.0
+    cb := (*) => ShowFormatMenu()
+    try Hotkey(reg, cb)
+    catch as err {
+        MsgBox("Could not register menu hotkey:`n" err.Message, "Menu hotkey", 16)
+        if g_menuHotkeyReg != "" {
+            try Hotkey(g_menuHotkeyReg, (*) => ShowFormatMenu())
+        }
+        return false
+    }
+    g_menuHotkey := spec
+    g_menuHotkeyReg := reg
+    builder.menuHotkey := spec
+    if save
+        SaveAppSettings()
+    return true
+}
+
+ChangeMenuHotkey() {
+    global g_menuHotkey, builder
+    result := {ok: false, value: ""}
+    g := Gui("+AlwaysOnTop", "Menu hotkey")
+    g.AddText("w300", "Choose the key that opens FormatSelection.`n`n"
+        . "Click the box and press a key combo.`n"
+        . "(Cannot clear — a menu key is required.)")
+    hkCtrl := g.AddHotkey("w300", g_menuHotkey)
+
+    OkClick(*) {
+        result.ok := true
+        result.value := hkCtrl.Value
+        g.Destroy()
+    }
+    CancelClick(*) {
+        try g.Destroy()
+    }
+
+    g.AddButton("w90 Default", "&OK").OnEvent("Click", OkClick)
+    g.AddButton("w90 x+8", "Cancel").OnEvent("Click", CancelClick)
+    g.OnEvent("Close", CancelClick)
+    g.Show()
+    WinWaitClose(g)
+
+    if !result.ok
+        return
+    val := Trim(result.value)
+    if val = "" {
+        MsgBox("Menu hotkey cannot be empty.", "Menu hotkey", 48)
+        return
+    }
+    if RegisterMenuHotkey(val, true) {
+        ToolTip("Menu hotkey: " builder._prettyHotkey(val))
+        SetTimer(() => ToolTip(), -2000)
+    }
+}
+
+SaveAppSettings() {
+    global g_iniFile, g_menuHotkey, builder
+    IniWrite(g_menuHotkey != "" ? g_menuHotkey : Chr(96), g_iniFile, "Settings", "MenuHotkey")
+    IniWrite(builder.pinMode, g_iniFile, "Settings", "PinMode")
+    IniWrite(builder.hotkeyMode, g_iniFile, "Settings", "HotkeyMode")
+}
+
+ShowStartupMenuHotkeyTip() {
+    global g_menuHotkey, builder
+    hk := builder._prettyHotkey(g_menuHotkey != "" ? g_menuHotkey : Chr(96))
+    text := "FormatSelection`nMenu hotkey: " hk
+    CoordMode("ToolTip", "Screen")
+    ; Create tip, then pin its bottom-right to the screen corner
+    ToolTip(text, A_ScreenWidth, A_ScreenHeight)
+    tip := WinExist("ahk_class tooltips_class32 ahk_pid " DllCall("GetCurrentProcessId"))
+    if tip {
+        WinGetPos(, , &tw, &th, tip)
+        margin := 16
+        ToolTip(text, A_ScreenWidth - tw - margin, A_ScreenHeight - th - margin)
+    }
+    SetTimer(() => ToolTip(), -4000)
+}
+
+RegisterMenuHotkey(IniRead(g_iniFile, "Settings", "MenuHotkey", Chr(96)), true)
+ShowStartupMenuHotkeyTip()
+
+; Used by MenuBuilder global hotkeys: capture selection then run the bound action
+RunMenuActionWithCapture(action) {
+    global g_pendingText, g_targetHwnd
+    g_targetHwnd := WinExist("A")
+    ; Wait until the hotkey's modifiers/keys are released — otherwise Send ^c fails
+    ; (Ctrl still down from ^F3, etc.) or steals the keystroke.
+    WaitForModifiersReleased()
+    clipSaved := A_Clipboard
+    g_pendingText := CopySelection(1500)
+    A_Clipboard := clipSaved
+    if g_pendingText = "" {
+        ToolTip("FormatSelection: select text first (or copy failed)")
+        SetTimer(() => ToolTip(), -2000)
+        return
+    }
+    if action is Array {
+        for fn in action
+            fn.Call()
+    } else {
+        action.Call()
+    }
+}
+
+WaitForModifiersReleased(timeoutMs := 1000) {
+    start := A_TickCount
+    Loop {
+        if !GetKeyState("Ctrl", "P")
+            && !GetKeyState("Shift", "P")
+            && !GetKeyState("Alt", "P")
+            && !GetKeyState("LWin", "P")
+            && !GetKeyState("RWin", "P")
+            break
+        if (A_TickCount - start > timeoutMs)
+            break
+        Sleep 15
+    }
+    ; Force-release in case a key is stuck logically for Send
+    Send "{Blind}{Ctrl up}{Shift up}{Alt up}{LWin up}{RWin up}"
+    Sleep 40
 }
 
 BuildMenu() {
@@ -540,17 +681,37 @@ LogToFile(selectionText, outputText, filename := "format_history.log") {
 }
 
 ShowAbout(*) {
-    MsgBox(
-        "AHK FormatSelection`n`n"
-        . "Text transformer toolkit for AutoHotkey v2`n`n"
-        . "Author:  Alex of Rhodes`n"
-        . "Email:   alexofrhodes@gmail.com`n"
-        . "GitHub:  https://github.com/alexofrhodes`n`n"
-        . "Select text anywhere, press the hotkey to open the menu, "
-        . "pick a transformer.  Ctrl+Click to pin favourites.",
-        "About FormatSelection",
-        64
-    )
+    static aboutGui := 0
+    if aboutGui {
+        try aboutGui.Show()
+        return
+    }
+
+    g := Gui("+AlwaysOnTop -MinimizeBox", "About FormatSelection")
+    g.SetFont("s10", "Segoe UI")
+    g.AddText("w360", "AHK FormatSelection")
+    g.SetFont("s9")
+    g.AddText("w360", "Text transformer toolkit for AutoHotkey v2")
+    g.AddText("xm w360", "")
+    g.AddText("", "Author:  Alex of Rhodes")
+
+    g.AddText("Section", "Email:   ")
+    email := g.AddText("x+0 cBlue", "alexofrhodes@gmail.com")
+    email.OnEvent("Click", (*) => Run("mailto:alexofrhodes@gmail.com"))
+
+    g.AddText("xm ys+22 Section", "GitHub:  ")
+    github := g.AddText("x+0 cBlue", "https://github.com/alexofrhodes")
+    github.OnEvent("Click", (*) => Run("https://github.com/alexofrhodes"))
+
+    g.AddText("xm w360 y+16",
+        "Select text anywhere, press the hotkey to open the menu, "
+        . "pick a transformer.  Ctrl+Click to pin favourites.  "
+        . "Shift+Click to assign a hotkey.")
+
+    g.AddButton("w80 Default", "OK").OnEvent("Click", (*) => g.Hide())
+    g.OnEvent("Close", (*) => g.Hide())
+    aboutGui := g
+    g.Show()
 }
 
 OpenLog(*) {
@@ -1666,7 +1827,17 @@ WrapInCodeBlock(text) {
 StripMarkdown(text) {
     out := text
     out := RegExReplace(out, "(?s)\x60{3}.*?\x60{3}", "")
-    out := RegExReplace(out, "\x60+[^\n\x60]+\x60+", (m) => RegExReplace(m[0], "^\x60+|\x60+$", ""))
+    ; strip inline code fences without RegExReplace Func callback (needs AHK v2.1+)
+    pos := 1
+    rebuilt := ""
+    last := 1
+    while pos := RegExMatch(out, "\x60+[^\n\x60]+\x60+", &m, pos) {
+        rebuilt .= SubStr(out, last, m.Pos - last)
+        rebuilt .= RegExReplace(m[0], "^\x60+|\x60+$", "")
+        pos := m.Pos + m.Len
+        last := pos
+    }
+    out := rebuilt SubStr(out, last)
     out := RegExReplace(out, "(?m)^#{1,6}\s*", "")
     out := RegExReplace(out, "\*\*([^*]+)\*\*", "$1")
     out := RegExReplace(out, "__([^_]+)__", "$1")
@@ -2112,7 +2283,12 @@ SwapCase(text) {
 
 SentenceCase(text) {
     text := StrLower(text)
-    return RegExReplace(text, "(?:^|[.!?]\s+)\K[a-z]", (m) => StrUpper(m[0]))
+    pos := 1
+    while pos := RegExMatch(text, "(?:^|[.!?]\s+)\K[a-z]", &m, pos) {
+        text := SubStr(text, 1, m.Pos - 1) StrUpper(m[0]) SubStr(text, m.Pos + 1)
+        pos := m.Pos + 1
+    }
+    return text
 }
 
 RemoveDuplicateSpaces(text) {

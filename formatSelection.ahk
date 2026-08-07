@@ -3,11 +3,18 @@
 
 #Include lib/cJSON.ahk
 #Include lib/ahk-MenuBuilder.ahk
+#Include lib/formatExtra.ahk
 
 ; pinMode: "session" | "persist" (cumulative across runs via menu_pins.txt)
 global builder := MenuBuilder({ pinMode: "persist" })
+; Selection must be captured BEFORE the popup menu runs — after a click,
+; many apps have already lost the highlight / focus, so Ctrl+C is empty.
+global g_pendingText := ""
+global g_targetHwnd := 0
+
 BuildMenu()
 builder.add()
+BuildSnippetsMenu()
 
 builder.add("Settings", "About...", (*) => ShowAbout())
 builder.add("Settings")
@@ -15,6 +22,7 @@ builder.AddPinMenu("Settings")
 builder.add("Settings")
 builder.add("Settings", "Open log", (*) => OpenLog())
 builder.add("Settings", "Clear log", (*) => ClearLog())
+builder.add("Settings", "Open script folder", (*) => OpenScriptFolder())
 builder.LoadPins()
 
 ; ======================================================
@@ -25,14 +33,24 @@ builder.LoadPins()
 F1:: ApplyFormatting(SentencePerLine, "replace")
 F2:: ApplyFormatting(RemoveSentenceBreaks, "replace")
 
-; open menu
-`:: builder.Show()
+; open menu — grab selection + target window first
+`:: ShowFormatMenu()
+
+ShowFormatMenu() {
+    global g_pendingText, g_targetHwnd, builder
+    g_targetHwnd := WinExist("A")
+    clipSaved := A_Clipboard
+    g_pendingText := CopySelection()
+    A_Clipboard := clipSaved
+    if g_pendingText = "" {
+        ToolTip("FormatSelection: select text first, then press ``")
+        SetTimer(() => ToolTip(), -2000)
+    }
+    builder.Show()
+}
 
 BuildMenu() {
     global builder
-
-    ; Root columns = domains (not random splits).
-    ; Submenu columns only when a group is long, split by job.
 
     ; ========== ROOT COLUMN 1: structure / data ==========
     ; --- Sentence ---
@@ -44,22 +62,30 @@ BuildMenu() {
     builder.add("Sentence", "ParagraphPerLine"      , ApplyFormatting.Bind(ParagraphPerLine, "replace"))
     builder.add("Sentence", "SpaceAfterPunctuation" , ApplyFormatting.Bind(SpaceAfterPunctuation, "replace"))
     builder.add("Sentence", "CollapseBlankLines"    , ApplyFormatting.Bind(CollapseBlankLines, "replace"))
+    builder.Column("Sentence")
+    builder.add("Sentence", "DoubleSpaceAfterPeriod", ApplyFormatting.Bind(DoubleSpaceAfterPeriod, "replace"))
+    builder.add("Sentence", "SingleSpaceAfterPeriod", ApplyFormatting.Bind(SingleSpaceAfterPeriod, "replace"))
+    builder.add("Sentence", "RemoveExtraSpacesAroundPunctuation", ApplyFormatting.Bind(RemoveExtraSpacesAroundPunctuation, "replace"))
+    builder.add("Sentence", "EllipsisNormalize"     , ApplyFormatting.Bind(EllipsisNormalize, "replace"))
+    builder.add("Sentence", "QuotesToGuillemets"    , ApplyFormatting.Bind(QuotesToGuillemets, "replace"))
+    builder.add("Sentence", "GuillemetsToQuotes"    , ApplyFormatting.Bind(GuillemetsToQuotes, "replace"))
 
     ; --- Table ---
     builder.add("Table", "PrettifyMarkdownTable" , ApplyFormatting.Bind(PrettifyMarkdownTable, "replace"))
     builder.add("Table", "TransposeTable"        , ApplyFormatting.Bind(TransposeTable, "replace"))
     builder.add("Table", "SortTableByColumn"     , ApplyFormatting.Bind(SortTableByColumn, "replace"))
     builder.add("Table", "DeleteTableColumn"     , ApplyFormatting.Bind(DeleteTableColumn, "replace"))
+    builder.add("Table", "InsertTableColumn"     , ApplyFormatting.Bind(InsertTableColumn, "replace"))
+    builder.add("Table", "MoveTableColumn"       , ApplyFormatting.Bind(MoveTableColumn, "replace"))
+    builder.add("Table", "FilterTableRows"       , ApplyFormatting.Bind(FilterTableRows, "replace"))
     builder.add("Table", "TableToTsv"            , ApplyFormatting.Bind(TableToTsv, "replace"))
+    builder.Column("Table")
     builder.add("Table", "FlattenTable"          , ApplyFormatting.Bind(FlattenTable, "replace"))
     builder.add("Table", "UnflattenToTable"      , ApplyFormatting.Bind(UnflattenToTable, "replace"))
-    builder.Column("Table")
     builder.add("Table", "flatListToTable"       , ApplyFormatting.Bind(flatListToTable, "replace"))
     builder.add("Table", "TableToFlatList"       , ApplyFormatting.Bind(TableToFlatList, "replace"))
     builder.add("Table", "indentedListToTable"   , ApplyFormatting.Bind(indentedListToTable, "replace"))
     builder.add("Table", "TableToIndentedList"   , ApplyFormatting.Bind(TableToIndentedList, "replace"))
-    builder.add("Table", "CsvToMarkdownTable"    , ApplyFormatting.Bind(CsvToMarkdownTable, "replace"))
-    builder.add("Table", "MarkdownTableToCsv"    , ApplyFormatting.Bind(MarkdownTableToCsv, "replace"))
     builder.add("Table", "JSONToTable"           , ApplyFormatting.Bind(JSONToTable, "replace"))
     builder.add("Table", "TableToJSON"           , ApplyFormatting.Bind(TableToJSON, "replace"))
 
@@ -71,30 +97,56 @@ BuildMenu() {
     builder.add("JSON", "SortJsonKeys"        , ApplyFormatting.Bind(SortJsonKeys, "replace"))
     builder.add("JSON", "JsonKeysOnly"        , ApplyFormatting.Bind(JsonKeysOnly, "replace"))
     builder.add("JSON", "JsonValuesOnly"      , ApplyFormatting.Bind(JsonValuesOnly, "replace"))
+    builder.add("JSON", "JsonTypeSummary"     , ApplyFormatting.Bind(JsonTypeSummary, "copyResult"))
     builder.Column("JSON")
     builder.add("JSON", "JSONToTable"         , ApplyFormatting.Bind(JSONToTable, "replace"))
     builder.add("JSON", "TableToJSON"         , ApplyFormatting.Bind(TableToJSON, "replace"))
-    builder.add("JSON", "CsvToJson"           , ApplyFormatting.Bind(CsvToJson, "replace"))
-    builder.add("JSON", "JsonToCsv"           , ApplyFormatting.Bind(JsonToCsv, "replace"))
     builder.add("JSON", "JSONToIndentedList"  , ApplyFormatting.Bind(JSONToIndentedList, "replace"))
     builder.add("JSON", "indentedListToJSON"  , ApplyFormatting.Bind(indentedListToJSON, "replace"))
     builder.add("JSON", "JsonArrayToLines"    , ApplyFormatting.Bind(JsonArrayToLines, "replace"))
     builder.add("JSON", "LinesToJsonArray"    , ApplyFormatting.Bind(LinesToJsonArray, "replace"))
     builder.add("JSON", "JsonWrapAsArray"     , ApplyFormatting.Bind(JsonWrapAsArray, "replace"))
+    builder.add("JSON", "JsonUnwrapArray"     , ApplyFormatting.Bind(JsonUnwrapArray, "replace"))
+    builder.add("JSON", "JsonStringifyValue"  , ApplyFormatting.Bind(JsonStringifyValue, "replace"))
+    builder.add("JSON", "JsonParseString"     , ApplyFormatting.Bind(JsonParseString, "replace"))
+    builder.add("JSON", "JsonArraySort"       , ApplyFormatting.Bind(JsonArraySort, "replace"))
+    builder.add("JSON", "JsonDeduplicateArray", ApplyFormatting.Bind(JsonDeduplicateArray, "replace"))
 
     ; --- List ---
     builder.add("List", "BulletizeLines"     , ApplyFormatting.Bind(BulletizeLines, "replace"))
     builder.add("List", "NumberedList"       , ApplyFormatting.Bind(NumberedList, "replace"))
+    builder.add("List", "LetterList"         , ApplyFormatting.Bind(LetterList, "replace"))
+    builder.add("List", "RomanList"          , ApplyFormatting.Bind(RomanList, "replace"))
     builder.add("List", "StripListMarkers"   , ApplyFormatting.Bind(StripListMarkers, "replace"))
     builder.add("List", "CheckboxAdd"        , ApplyFormatting.Bind(CheckboxAdd, "replace"))
     builder.add("List", "TaskListToggle"     , ApplyFormatting.Bind(TaskListToggle, "replace"))
+    builder.add("List", "CheckboxCheckAll"   , ApplyFormatting.Bind(CheckboxCheckAll, "replace"))
+    builder.add("List", "CheckboxUncheckAll" , ApplyFormatting.Bind(CheckboxUncheckAll, "replace"))
+    builder.Column("List")
     builder.add("List", "IncreaseListIndent" , ApplyFormatting.Bind(IncreaseListIndent, "replace"))
     builder.add("List", "DecreaseListIndent" , ApplyFormatting.Bind(DecreaseListIndent, "replace"))
     builder.add("List", "SortListItems"      , ApplyFormatting.Bind(SortListItems, "replace"))
+    builder.add("List", "SortListNatural"    , ApplyFormatting.Bind(SortListNatural, "replace"))
+    builder.add("List", "DeduplicateListItems", ApplyFormatting.Bind(DeduplicateListItems, "replace"))
+    builder.add("List", "ListToComma"        , ApplyFormatting.Bind(ListToComma, "replace"))
+    builder.add("List", "CommaToList"        , ApplyFormatting.Bind(CommaToList, "replace"))
     builder.add("List", "FlattenIndentedList", ApplyFormatting.Bind(FlattenIndentedList, "replace"))
     builder.add("List", "UnflattenIndentedList", ApplyFormatting.Bind(UnflattenIndentedList, "replace"))
 
-    ; ========== ROOT COLUMN 2: prose / lines ==========
+    ; --- CSV ---
+    builder.add("CSV", "CsvToMarkdownTable" , ApplyFormatting.Bind(CsvToMarkdownTable, "replace"))
+    builder.add("CSV", "MarkdownTableToCsv" , ApplyFormatting.Bind(MarkdownTableToCsv, "replace"))
+    builder.add("CSV", "CsvToJson"          , ApplyFormatting.Bind(CsvToJson, "replace"))
+    builder.add("CSV", "JsonToCsv"          , ApplyFormatting.Bind(JsonToCsv, "replace"))
+    builder.add("CSV", "TsvToCsv"           , ApplyFormatting.Bind(TsvToCsv, "replace"))
+    builder.add("CSV", "CsvToTsv"           , ApplyFormatting.Bind(CsvToTsv, "replace"))
+    builder.add("CSV", "CsvTranspose"       , ApplyFormatting.Bind(CsvTranspose, "replace"))
+    builder.add("CSV", "CsvSelectColumns"   , ApplyFormatting.Bind(CsvSelectColumns, "replace"))
+    builder.add("CSV", "CsvAddHeader"       , ApplyFormatting.Bind(CsvAddHeader, "replace"))
+    builder.add("CSV", "FixCsvQuotes"       , ApplyFormatting.Bind(FixCsvQuotes, "replace"))
+    builder.add("CSV", "CsvToSqlInsert"     , ApplyFormatting.Bind(CsvToSqlInsert, "replace"))
+
+    ; ========== ROOT COLUMN 2: prose ==========
     builder.Column()
 
     ; --- Text ---
@@ -104,8 +156,32 @@ BuildMenu() {
     builder.add("Text", "LowerCase"                , ApplyFormatting.Bind(LowerCase, "replace"))
     builder.add("Text", "SwapCase"                 , ApplyFormatting.Bind(SwapCase, "replace"))
     builder.add("Text", "NormalizeCurlyQuotes"     , ApplyFormatting.Bind(NormalizeCurlyQuotes, "replace"))
-    builder.add("Text", "TransliterateGreekToLatin", ApplyFormatting.Bind(TransliterateGreekToLatin, "replace"))
+    builder.add("Text", "SmartQuotes"              , ApplyFormatting.Bind(SmartQuotes, "replace"))
     builder.add("Text", "CountCharsWordsLines"     , ApplyFormatting.Bind(CountCharsWordsLines, "copyResult"))
+    builder.Column("Text")
+    builder.add("Text", "ReverseText"              , ApplyFormatting.Bind(ReverseText, "replace"))
+    builder.add("Text", "ReverseWords"             , ApplyFormatting.Bind(ReverseWords, "replace"))
+    builder.add("Text", "RemoveDiacritics"         , ApplyFormatting.Bind(RemoveDiacritics, "replace"))
+    builder.add("Text", "EmDashNormalize"          , ApplyFormatting.Bind(EmDashNormalize, "replace"))
+    builder.add("Text", "NbspNormalize"            , ApplyFormatting.Bind(NbspNormalize, "replace"))
+    builder.add("Text", "RepeatText"               , ApplyFormatting.Bind(RepeatText, "replace"))
+    builder.add("Text", "TruncateText"             , ApplyFormatting.Bind(TruncateText, "replace"))
+    builder.add("Text", "TransliterateGreekToLatin", ApplyFormatting.Bind(TransliterateGreekToLatin, "replace"))
+
+    ; --- Case ---
+    builder.add("Case", "ToCamelCase"     , ApplyFormatting.Bind(ToCamelCase, "replace"))
+    builder.add("Case", "ToPascalCase"    , ApplyFormatting.Bind(ToPascalCase, "replace"))
+    builder.add("Case", "ToSnakeCase"     , ApplyFormatting.Bind(ToSnakeCase, "replace"))
+    builder.add("Case", "ToKebabCase"     , ApplyFormatting.Bind(ToKebabCase, "replace"))
+    builder.add("Case", "ToConstantCase"  , ApplyFormatting.Bind(ToConstantCase, "replace"))
+    builder.add("Case", "ToDotCase"       , ApplyFormatting.Bind(ToDotCase, "replace"))
+    builder.Column("Case")
+    builder.add("Case", "CamelToSnake"    , ApplyFormatting.Bind(CamelToSnake, "replace"))
+    builder.add("Case", "SnakeToCamel"    , ApplyFormatting.Bind(SnakeToCamel, "replace"))
+    builder.add("Case", "ToggleCamelSnake", ApplyFormatting.Bind(ToggleCamelSnake, "replace"))
+    builder.add("Case", "CapitalizeWords" , ApplyFormatting.Bind(CapitalizeWords, "replace"))
+    builder.add("Case", "LowerFirst"      , ApplyFormatting.Bind(LowerFirst, "replace"))
+    builder.add("Case", "UpperFirst"      , ApplyFormatting.Bind(UpperFirst, "replace"))
 
     ; --- Lines ---
     builder.add("Lines", "TrimEachLine"             , ApplyFormatting.Bind(TrimEachLine, "replace"))
@@ -116,6 +192,7 @@ BuildMenu() {
     builder.add("Lines", "NormalizeNewlines"        , ApplyFormatting.Bind(NormalizeNewlines, "replace"))
     builder.add("Lines", "EnsureTrailingNewline"    , ApplyFormatting.Bind(EnsureTrailingNewline, "replace"))
     builder.add("Lines", "StripTrailingNewlines"    , ApplyFormatting.Bind(StripTrailingNewlines, "replace"))
+    builder.add("Lines", "AddBlankLineBetween"      , ApplyFormatting.Bind(AddBlankLineBetween, "replace"))
     builder.Column("Lines")
     builder.add("Lines", "PrefixLines"              , ApplyFormatting.Bind(PrefixLines, "replace"))
     builder.add("Lines", "SuffixLines"              , ApplyFormatting.Bind(SuffixLines, "replace"))
@@ -124,27 +201,123 @@ BuildMenu() {
     builder.add("Lines", "JoinLines"                , ApplyFormatting.Bind(JoinLines, "replace"))
     builder.add("Lines", "SplitToLines"             , ApplyFormatting.Bind(SplitToLines, "replace"))
     builder.add("Lines", "ReverseLines"             , ApplyFormatting.Bind(ReverseLines, "replace"))
+    builder.add("Lines", "MirrorLines"              , ApplyFormatting.Bind(MirrorLines, "replace"))
     builder.add("Lines", "NumberLines"              , ApplyFormatting.Bind(NumberLines, "replace"))
     builder.add("Lines", "SortLines"                , ApplyFormatting.Bind(SortLines, "replace"))
+    builder.add("Lines", "SortLinesNatural"         , ApplyFormatting.Bind(SortLinesNatural, "replace"))
+    builder.add("Lines", "SortLinesByLength"        , ApplyFormatting.Bind(SortLinesByLength, "replace"))
+    builder.add("Lines", "SortLinesReverse"         , ApplyFormatting.Bind(SortLinesReverse, "replace"))
+    builder.add("Lines", "ShuffleLines"             , ApplyFormatting.Bind(ShuffleLines, "replace"))
     builder.add("Lines", "SortAndDeduplicate"       , ApplyFormatting.Bind(SortAndDeduplicate, "replace"))
     builder.add("Lines", "DeduplicateKeepOrder"     , ApplyFormatting.Bind(DeduplicateKeepOrder, "replace"))
+    builder.add("Lines", "RemoveDuplicateLinesIgnoreCase", ApplyFormatting.Bind(RemoveDuplicateLinesIgnoreCase, "replace"))
     builder.add("Lines", "AlignByDelimiter"         , ApplyFormatting.Bind(AlignByDelimiter, "replace"))
+    builder.add("Lines", "PadLinesLeft"             , ApplyFormatting.Bind(PadLinesLeft, "replace"))
+    builder.add("Lines", "PadLinesRight"            , ApplyFormatting.Bind(PadLinesRight, "replace"))
+    builder.add("Lines", "CenterLines"              , ApplyFormatting.Bind(CenterLines, "replace"))
+    builder.add("Lines", "TruncateLines"            , ApplyFormatting.Bind(TruncateLines, "replace"))
+    builder.add("Lines", "FilterShorterThan"        , ApplyFormatting.Bind(FilterShorterThan, "replace"))
+    builder.add("Lines", "FilterLongerThan"         , ApplyFormatting.Bind(FilterLongerThan, "replace"))
 
     ; --- Markdown ---
     builder.add("Markdown", "WrapBold"         , ApplyFormatting.Bind(WrapBold, "replace"))
     builder.add("Markdown", "WrapItalic"       , ApplyFormatting.Bind(WrapItalic, "replace"))
+    builder.add("Markdown", "WrapStrike"       , ApplyFormatting.Bind(WrapStrike, "replace"))
+    builder.add("Markdown", "WrapHighlight"    , ApplyFormatting.Bind(WrapHighlight, "replace"))
     builder.add("Markdown", "WrapInlineCode"   , ApplyFormatting.Bind(WrapInlineCode, "replace"))
     builder.add("Markdown", "WrapInCodeBlock"  , ApplyFormatting.Bind(WrapInCodeBlock, "replace"))
     builder.add("Markdown", "HeadingPromote"   , ApplyFormatting.Bind(HeadingPromote, "replace"))
     builder.add("Markdown", "HeadingDemote"    , ApplyFormatting.Bind(HeadingDemote, "replace"))
     builder.add("Markdown", "LinkFromUrl"      , ApplyFormatting.Bind(LinkFromUrl, "replace"))
+    builder.add("Markdown", "ImageFromUrl"     , ApplyFormatting.Bind(ImageFromUrl, "replace"))
+    builder.Column("Markdown")
     builder.add("Markdown", "EscapeMarkdown"   , ApplyFormatting.Bind(EscapeMarkdown, "replace"))
     builder.add("Markdown", "StripMarkdown"    , ApplyFormatting.Bind(StripMarkdown, "replace"))
+    builder.add("Markdown", "StripMdLinksKeepText", ApplyFormatting.Bind(StripMdLinksKeepText, "replace"))
+    builder.add("Markdown", "StripMdLinksKeepUrl" , ApplyFormatting.Bind(StripMdLinksKeepUrl, "replace"))
     builder.add("Markdown", "BlockquoteLines"  , ApplyFormatting.Bind(BlockquoteLines, "replace"))
     builder.add("Markdown", "UnblockquoteLines", ApplyFormatting.Bind(UnblockquoteLines, "replace"))
     builder.add("Markdown", "HorizontalRule"   , ApplyFormatting.Bind(HorizontalRule, "replace"))
+    builder.add("Markdown", "TableOfContents"  , ApplyFormatting.Bind(TableOfContents, "replace"))
+    builder.add("Markdown", "FootnoteStub"     , ApplyFormatting.Bind(FootnoteStub, "replace"))
 
-    ; ========== ROOT COLUMN 3: extract / code / path ==========
+    ; --- Greek ---
+    builder.add("Greek", "TransliterateGreekToLatin", ApplyFormatting.Bind(TransliterateGreekToLatin, "replace"))
+    builder.add("Greek", "TransliterateLatinToGreek", ApplyFormatting.Bind(TransliterateLatinToGreek, "replace"))
+    builder.add("Greek", "StripGreekTonos"          , ApplyFormatting.Bind(StripGreekTonos, "replace"))
+    builder.add("Greek", "GreekUpper"               , ApplyFormatting.Bind(GreekUpper, "replace"))
+    builder.add("Greek", "GreekLower"               , ApplyFormatting.Bind(GreekLower, "replace"))
+    builder.add("Greek", "GreeklishToGreek"         , ApplyFormatting.Bind(GreeklishToGreek, "replace"))
+    builder.add("Greek", "GreekToGreeklish"         , ApplyFormatting.Bind(GreekToGreeklish, "replace"))
+
+    ; ========== ROOT COLUMN 3: data transforms ==========
+    builder.Column()
+
+    ; --- Numbers ---
+    builder.add("Numbers", "SumNumbers"           , ApplyFormatting.Bind(SumNumbers, "copyResult"))
+    builder.add("Numbers", "ExtractNumberStats"   , ApplyFormatting.Bind(ExtractNumberStats, "copyResult"))
+    builder.add("Numbers", "CalcSumOfLines"       , ApplyFormatting.Bind(CalcSumOfLines, "replace"))
+    builder.add("Numbers", "PadNumbers"           , ApplyFormatting.Bind(PadNumbers, "replace"))
+    builder.add("Numbers", "IncrementNumbers"     , ApplyFormatting.Bind(IncrementNumbers, "replace"))
+    builder.add("Numbers", "FormatThousands"      , ApplyFormatting.Bind(FormatThousands, "replace"))
+    builder.add("Numbers", "StripThousandsSeparators", ApplyFormatting.Bind(StripThousandsSeparators, "replace"))
+    builder.Column("Numbers")
+    builder.add("Numbers", "LinesToNumberedMath"  , ApplyFormatting.Bind(LinesToNumberedMath, "replace"))
+    builder.add("Numbers", "ArabicToRoman"        , ApplyFormatting.Bind(ArabicToRoman, "replace"))
+    builder.add("Numbers", "RomanToArabic"        , ApplyFormatting.Bind(RomanToArabic, "replace"))
+    builder.add("Numbers", "BytesToHuman"         , ApplyFormatting.Bind(BytesToHuman, "replace"))
+
+    ; --- Date ---
+    builder.add("Date", "NormalizeDatesIso" , ApplyFormatting.Bind(NormalizeDatesIso, "replace"))
+    builder.add("Date", "DatesToUnix"       , ApplyFormatting.Bind(DatesToUnix, "replace"))
+    builder.add("Date", "UnixToDate"        , ApplyFormatting.Bind(UnixToDate, "replace"))
+    builder.add("Date", "SortDateLines"     , ApplyFormatting.Bind(SortDateLines, "replace"))
+    builder.add("Date", "AddDaysToDates"    , ApplyFormatting.Bind(AddDaysToDates, "replace"))
+    builder.add("Date", "InsertToday"       , ApplyFormatting.Bind(InsertToday, "replace"))
+    builder.add("Date", "InsertNow"         , ApplyFormatting.Bind(InsertNow, "replace"))
+
+    ; --- Encode ---
+    builder.add("Encode", "Base64Encode"         , ApplyFormatting.Bind(Base64Encode, "replace"))
+    builder.add("Encode", "Base64Decode"         , ApplyFormatting.Bind(Base64Decode, "replace"))
+    builder.add("Encode", "HexEncode"            , ApplyFormatting.Bind(HexEncode, "replace"))
+    builder.add("Encode", "HexDecode"            , ApplyFormatting.Bind(HexDecode, "replace"))
+    builder.add("Encode", "UnicodeEscape"        , ApplyFormatting.Bind(UnicodeEscape, "replace"))
+    builder.add("Encode", "UnicodeUnescape"      , ApplyFormatting.Bind(UnicodeUnescape, "replace"))
+    builder.add("Encode", "HtmlEntitiesEncode"   , ApplyFormatting.Bind(HtmlEntitiesEncode, "replace"))
+    builder.add("Encode", "HtmlEntitiesDecode"   , ApplyFormatting.Bind(HtmlEntitiesDecode, "replace"))
+    builder.Column("Encode")
+    builder.add("Encode", "Rot13"                , ApplyFormatting.Bind(Rot13, "replace"))
+    builder.add("Encode", "EscapeBackslashes"    , ApplyFormatting.Bind(EscapeBackslashes, "replace"))
+    builder.add("Encode", "UnescapeBackslashes"  , ApplyFormatting.Bind(UnescapeBackslashes, "replace"))
+    builder.add("Encode", "UrlEncode"            , ApplyFormatting.Bind(UrlEncode, "replace"))
+    builder.add("Encode", "UrlDecode"            , ApplyFormatting.Bind(UrlDecode, "replace"))
+
+    ; --- HTML ---
+    builder.add("HTML", "StripHtmlTags"       , ApplyFormatting.Bind(StripHtmlTags, "replace"))
+    builder.add("HTML", "WrapHtmlTag"         , ApplyFormatting.Bind(WrapHtmlTag, "replace"))
+    builder.add("HTML", "WrapHtmlTagAttr"     , ApplyFormatting.Bind(WrapHtmlTagAttr, "replace"))
+    builder.add("HTML", "HtmlToMarkdownLite"  , ApplyFormatting.Bind(HtmlToMarkdownLite, "replace"))
+    builder.add("HTML", "MarkdownLinksToHtml" , ApplyFormatting.Bind(MarkdownLinksToHtml, "replace"))
+    builder.add("HTML", "DecodeHtmlEntities"  , ApplyFormatting.Bind(DecodeHtmlEntities, "replace"))
+    builder.add("HTML", "ExtractHtmlAttr"     , ApplyFormatting.Bind(ExtractHtmlAttr, "copyResult"))
+    builder.Column("HTML")
+    builder.add("HTML", "MinifyHtml"          , ApplyFormatting.Bind(MinifyHtml, "replace"))
+    builder.add("HTML", "PrettifyHtml"        , ApplyFormatting.Bind(PrettifyHtml, "replace"))
+    builder.add("HTML", "MinifyCss"           , ApplyFormatting.Bind(MinifyCss, "replace"))
+    builder.add("HTML", "PrettifyCss"         , ApplyFormatting.Bind(PrettifyCss, "replace"))
+
+    ; --- Find ---
+    builder.add("Find", "FindReplace"            , ApplyFormatting.Bind(FindReplace, "replace"))
+    builder.add("Find", "FindReplaceAllPrompt"   , ApplyFormatting.Bind(FindReplaceAllPrompt, "replace"))
+    builder.add("Find", "SurroundSelection"      , ApplyFormatting.Bind(SurroundSelection, "replace"))
+    builder.add("Find", "RemoveBetween"          , ApplyFormatting.Bind(RemoveBetween, "replace"))
+    builder.add("Find", "KeepBetween"            , ApplyFormatting.Bind(KeepBetween, "replace"))
+    builder.add("Find", "ReplaceWhitespaceWith"  , ApplyFormatting.Bind(ReplaceWhitespaceWith, "replace"))
+    builder.add("Find", "CollapseRepeatedChars"  , ApplyFormatting.Bind(CollapseRepeatedChars, "replace"))
+    builder.add("Find", "TabsToSpaces"           , ApplyFormatting.Bind(TabsToSpaces, "replace"))
+    builder.add("Find", "SpacesToTabs"           , ApplyFormatting.Bind(SpacesToTabs, "replace"))
+
+    ; ========== ROOT COLUMN 4: extract / code / path ==========
     builder.Column()
 
     ; --- Extract ---
@@ -157,12 +330,24 @@ BuildMenu() {
     builder.add("Extract", "ExtractPhones"   , ApplyFormatting.Bind(ExtractPhones, "copyResult"))
     builder.add("Extract", "ExtractQuotes"   , ApplyFormatting.Bind(ExtractQuotes, "copyResult"))
     builder.add("Extract", "ExtractFilePaths", ApplyFormatting.Bind(ExtractFilePaths, "copyResult"))
+    builder.Column("Extract")
+    builder.add("Extract", "ExtractGuid"            , ApplyFormatting.Bind(ExtractGuid, "copyResult"))
+    builder.add("Extract", "ExtractHexColors"       , ApplyFormatting.Bind(ExtractHexColors, "copyResult"))
+    builder.add("Extract", "ExtractMarkdownLinks"   , ApplyFormatting.Bind(ExtractMarkdownLinks, "copyResult"))
+    builder.add("Extract", "ExtractDomains"         , ApplyFormatting.Bind(ExtractDomains, "copyResult"))
+    builder.add("Extract", "ExtractCamelIdentifiers", ApplyFormatting.Bind(ExtractCamelIdentifiers, "copyResult"))
+    builder.add("Extract", "ExtractWords"           , ApplyFormatting.Bind(ExtractWords, "copyResult"))
+    builder.add("Extract", "ExtractDuplicates"      , ApplyFormatting.Bind(ExtractDuplicates, "copyResult"))
 
     ; --- Regex ---
     builder.add("Regex", "RegexReplacePrompt"  , ApplyFormatting.Bind(RegexReplacePrompt, "replace"))
     builder.add("Regex", "RegexExtractPrompt"  , ApplyFormatting.Bind(RegexExtractPrompt, "copyResult"))
     builder.add("Regex", "KeepMatchingLines"   , ApplyFormatting.Bind(KeepMatchingLines, "replace"))
     builder.add("Regex", "RemoveMatchingLines" , ApplyFormatting.Bind(RemoveMatchingLines, "replace"))
+    builder.add("Regex", "KeepNonMatchingLines", ApplyFormatting.Bind(KeepNonMatchingLines, "replace"))
+    builder.add("Regex", "CountMatches"        , ApplyFormatting.Bind(CountMatches, "copyResult"))
+    builder.add("Regex", "RegexSplitToLines"   , ApplyFormatting.Bind(RegexSplitToLines, "replace"))
+    builder.add("Regex", "ReplaceFirstOnly"    , ApplyFormatting.Bind(ReplaceFirstOnly, "replace"))
 
     ; --- Code ---
     builder.add("Code", "QuoteDouble"           , ApplyFormatting.Bind(QuoteDouble, "replace"))
@@ -171,10 +356,18 @@ BuildMenu() {
     builder.add("Code", "EscapeJsonString"      , ApplyFormatting.Bind(EscapeJsonString, "replace"))
     builder.add("Code", "UnescapeJsonString"    , ApplyFormatting.Bind(UnescapeJsonString, "replace"))
     builder.add("Code", "ToAHKContinuation"     , ApplyFormatting.Bind(ToAHKContinuation, "replace"))
+    builder.add("Code", "ToPythonTripleQuotes"  , ApplyFormatting.Bind(ToPythonTripleQuotes, "replace"))
+    builder.add("Code", "ToJsTemplateLiteral"   , ApplyFormatting.Bind(ToJsTemplateLiteral, "replace"))
     builder.add("Code", "SqlQuoteList"          , ApplyFormatting.Bind(SqlQuoteList, "replace"))
+    builder.Column("Code")
     builder.add("Code", "CommentLinesAHK"       , ApplyFormatting.Bind(CommentLinesAHK, "replace"))
-    builder.add("Code", "UncommentLines"        , ApplyFormatting.Bind(UncommentLines, "replace"))
     builder.add("Code", "CommentLinesSlash"     , ApplyFormatting.Bind(CommentLinesSlash, "replace"))
+    builder.add("Code", "CommentLinesHash"      , ApplyFormatting.Bind(CommentLinesHash, "replace"))
+    builder.add("Code", "CommentLinesHtml"      , ApplyFormatting.Bind(CommentLinesHtml, "replace"))
+    builder.add("Code", "UncommentLines"        , ApplyFormatting.Bind(UncommentLines, "replace"))
+    builder.add("Code", "StripLineComments"     , ApplyFormatting.Bind(StripLineComments, "replace"))
+    builder.add("Code", "LinesToJsArray"        , ApplyFormatting.Bind(LinesToJsArray, "replace"))
+    builder.add("Code", "LinesToPythonList"     , ApplyFormatting.Bind(LinesToPythonList, "replace"))
 
     ; --- Path ---
     builder.add("Path", "PathToUnix"          , ApplyFormatting.Bind(PathToUnix, "replace"))
@@ -186,11 +379,22 @@ BuildMenu() {
     builder.add("Path", "QuotePath"           , ApplyFormatting.Bind(QuotePath, "replace"))
     builder.add("Path", "UrlEncode"           , ApplyFormatting.Bind(UrlEncode, "replace"))
     builder.add("Path", "UrlDecode"           , ApplyFormatting.Bind(UrlDecode, "replace"))
+    builder.Column("Path")
+    builder.add("Path", "JoinPaths"           , ApplyFormatting.Bind(JoinPaths, "replace"))
+    builder.add("Path", "SplitPathParts"      , ApplyFormatting.Bind(SplitPathParts, "replace"))
+    builder.add("Path", "NormalizePathDots"   , ApplyFormatting.Bind(NormalizePathDots, "replace"))
+    builder.add("Path", "FileUrlToPath"       , ApplyFormatting.Bind(FileUrlToPath, "replace"))
+    builder.add("Path", "PathToFileUrl"       , ApplyFormatting.Bind(PathToFileUrl, "replace"))
+    builder.add("Path", "EnsureExtension"     , ApplyFormatting.Bind(EnsureExtension, "replace"))
+    builder.add("Path", "ChangeExtension"     , ApplyFormatting.Bind(ChangeExtension, "replace"))
+    builder.add("Path", "StripDriveLetter"    , ApplyFormatting.Bind(StripDriveLetter, "replace"))
 }
 
 CopySelection(timeout := 1000) {
     old := A_Clipboard
     A_Clipboard := ""
+    ; Empty clipboard so ClipWait can detect a new copy. Do not require
+    ; clipboard != old — selection often matches what was already there.
     start := A_TickCount
 
     Loop {
@@ -198,10 +402,10 @@ CopySelection(timeout := 1000) {
         Sleep 30
         SendInput "^c"
 
-        if ClipWait(0.1, true) {
-            if A_Clipboard != "" && A_Clipboard != old {
+        if ClipWait(0.15, true) {
+            if A_Clipboard != "" {
                 stable := A_Clipboard
-                Sleep 30
+                Sleep 40
                 if A_Clipboard = stable {
                     Send "{Blind}{Ctrl up}{Shift up}{Alt up}"
                     return A_Clipboard
@@ -212,7 +416,19 @@ CopySelection(timeout := 1000) {
         if (A_TickCount - start > timeout)
             break
     }
+    ; Fallback: some apps never clear/replace clipboard on failed copy
+    if old != "" && A_Clipboard = ""
+        A_Clipboard := old
     return ""
+}
+
+ActivateTargetWindow() {
+    global g_targetHwnd
+    if g_targetHwnd && WinExist(g_targetHwnd) {
+        try WinActivate(g_targetHwnd)
+        if WinWaitActive(g_targetHwnd, , 0.4)
+            Sleep 40
+    }
 }
 
 ; ======================================================
@@ -220,14 +436,27 @@ CopySelection(timeout := 1000) {
 ; ======================================================
 
 ApplyFormatting(fns, mode := "replace", ItemName:="", ItemPos:="", Parent:="") {
+    global g_pendingText, g_targetHwnd
     if (fns is Func)
         fns := [fns]
 
     ClipSaved := A_Clipboard
-    text := CopySelection()
 
-    if text = ""
+    ; Prefer text captured when the menu opened (selection is often gone by now).
+    text := g_pendingText
+    g_pendingText := ""
+    if text = "" {
+        if !g_targetHwnd
+            g_targetHwnd := WinExist("A")
+        ActivateTargetWindow()
+        text := CopySelection()
+    }
+
+    if text = "" {
+        ToolTip("FormatSelection: no text selected (or copy failed)")
+        SetTimer(() => ToolTip(), -2000)
         return
+    }
 
     ; Normalize line endings: CRLF and lone CR → LF (do NOT strip CR blindly,
     ; or CR-only text collapses into fewer "lines" for KeepMatchingLines etc.)
@@ -239,6 +468,9 @@ ApplyFormatting(fns, mode := "replace", ItemName:="", ItemPos:="", Parent:="") {
         if result = false || result = ""
             goto Restore
     }
+
+    ; Prompts (InputBox) steal focus — return to the editor before paste.
+    ActivateTargetWindow()
 
     switch mode {
         case "replace":
@@ -261,6 +493,8 @@ ApplyFormatting(fns, mode := "replace", ItemName:="", ItemPos:="", Parent:="") {
 
         case "copyResult":
             A_Clipboard := result
+            ToolTip("Result copied to clipboard")
+            SetTimer(() => ToolTip(), -1500)
 
         case "pasteAndKeep":
             A_Clipboard := result
@@ -338,6 +572,191 @@ ClearLog(*) {
         try FileDelete(logPath)
         MsgBox("Log cleared.", "Clear log", 64)
     }
+}
+
+OpenScriptFolder(*) {
+    Run('explorer.exe "' A_ScriptDir '"')
+}
+
+; ======================================================
+; SNIPPETS (folder-backed menu under A_ScriptDir\Snippets)
+; ======================================================
+
+SnippetsRoot() => A_ScriptDir "\Snippets"
+
+EnsureSnippetsRoot() {
+    root := SnippetsRoot()
+    if !DirExist(root)
+        DirCreate(root)
+    return root
+}
+
+BuildSnippetsMenu() {
+    global builder
+    root := EnsureSnippetsRoot()
+    ; Root actions
+    builder.add("Snippets", "Add selection…", (*) => SaveSnippetTo(""))
+    builder.add("Snippets", "Open Snippets folder", (*) => OpenSnippetsFolder(""))
+    builder.add("Snippets")
+    _scanSnippetsDir(root, [])
+}
+
+_scanSnippetsDir(absDir, relParts) {
+    global builder
+    menuPath := _snippetsMenuPath(relParts)
+
+    ; Subfolders first
+    Loop Files absDir "\*", "D" {
+        if A_LoopFileAttrib ~= "[HS]"
+            continue
+        name := A_LoopFileName
+        childRel := relParts.Clone()
+        childRel.Push(name)
+        childMenu := _snippetsMenuPath(childRel)
+        builder.add(childMenu, "Add selection…", SaveSnippetTo.Bind(_relPath(childRel)))
+        builder.add(childMenu, "Open folder", OpenSnippetsFolder.Bind(_relPath(childRel)))
+        builder.add(childMenu)
+        _scanSnippetsDir(A_LoopFileFullPath, childRel)
+    }
+
+    ; Files
+    Loop Files absDir "\*", "F" {
+        if A_LoopFileAttrib ~= "[HS]"
+            continue
+        fpath := A_LoopFileFullPath
+        fname := A_LoopFileName
+        builder.add(menuPath, fname, ApplyFormatting.Bind(SnippetLoad.Bind(fpath), "replace"))
+    }
+}
+
+_snippetsMenuPath(relParts) {
+    path := ["Snippets"]
+    for _, p in relParts
+        path.Push(p)
+    return path
+}
+
+_relPath(parts) {
+    if parts.Length = 0
+        return ""
+    return JoinArray("\", parts)
+}
+
+SnippetLoad(path, text := "") {
+    try
+        return FileRead(path, "UTF-8")
+    catch {
+        ToolTip("Snippet not found:`n" path)
+        SetTimer(() => ToolTip(), -2000)
+        return ""
+    }
+}
+
+OpenSnippetsFolder(rel := "") {
+    root := EnsureSnippetsRoot()
+    folder := rel = "" ? root : root "\" StrReplace(rel, "/", "\")
+    if !DirExist(folder)
+        DirCreate(folder)
+    Run('explorer.exe "' folder '"')
+}
+
+SaveSnippetTo(relBase := "") {
+    global g_pendingText, builder
+    text := g_pendingText
+    if text = "" {
+        ToolTip("FormatSelection: select text first, then save as snippet")
+        SetTimer(() => ToolTip(), -2000)
+        return
+    }
+
+    tip := "Save selection as a snippet file.`n`n"
+        . "Examples:`n"
+        . "  note.txt`n"
+        . "  html\header.html`n"
+        . "  code\sql\join.sql`n`n"
+        . "Creates subfolders as needed.`n"
+        . "If no extension is given, .txt is used."
+    def := relBase = "" ? "snippet.txt" : ""
+    ib := InputBox(tip, "Add snippet" (relBase != "" ? " → " relBase : ""), "w440 h260", def)
+    if ib.Result != "OK" || Trim(ib.Value) = ""
+        return
+
+    rel := _sanitizeSnippetRel(ib.Value)
+    if rel = "" {
+        MsgBox("Invalid snippet name/path.", "Add snippet", 48)
+        return
+    }
+
+    ; If saving from a subfolder menu, prefix unless user already typed absolute-ish under another path
+    if relBase != "" {
+        ; If user only typed a filename (no \), put it in this folder
+        if !InStr(rel, "\")
+            rel := relBase "\" rel
+        else if !InStr(StrLower(rel), StrLower(relBase "\")) && SubStr(StrLower(rel), 1, StrLen(relBase) + 1) != StrLower(relBase) "\" {
+            ; allow "other\file" from a subfolder menu — treat as under Snippets root (already relative)
+            ; keep as-is
+        }
+    }
+
+    if !RegExMatch(rel, "\.[A-Za-z0-9]+$")
+        rel .= ".txt"
+
+    root := EnsureSnippetsRoot()
+    full := root "\" rel
+    SplitPath(full, &fname, &dir)
+    if !DirExist(dir)
+        DirCreate(dir)
+
+    if FileExist(full) {
+        ans := MsgBox("Overwrite existing snippet?`n" rel, "Add snippet", 52)
+        if ans != "Yes"
+            return
+        try FileDelete(full)
+    }
+
+    FileAppend(text, full, "UTF-8")
+
+    ; Register menu item under Snippets\… path
+    parts := StrSplit(rel, "\")
+    fname := parts.Pop()
+    menuPath := _snippetsMenuPath(parts)
+
+    ; Ensure folder action buttons exist for newly created subfolders
+    accum := []
+    for _, p in parts {
+        accum.Push(p)
+        childMenu := _snippetsMenuPath(accum)
+        try builder.add(childMenu, "Add selection…", SaveSnippetTo.Bind(_relPath(accum)))
+        try builder.add(childMenu, "Open folder", OpenSnippetsFolder.Bind(_relPath(accum)))
+        try builder.add(childMenu)  ; separator — may duplicate; ignore errors
+    }
+
+    builder.add(menuPath, fname, ApplyFormatting.Bind(SnippetLoad.Bind(full), "replace"))
+    ToolTip("Snippet saved:`n" rel)
+    SetTimer(() => ToolTip(), -2000)
+}
+
+_sanitizeSnippetRel(name) {
+    name := Trim(name)
+    name := StrReplace(name, "/", "\")
+    name := RegExReplace(name, "^[\\/]+", "")
+    if name = "" || InStr(name, ":") || InStr(name, "..")
+        return ""
+    ; strip illegal filename chars except backslash for folders
+    out := ""
+    Loop Parse name {
+        ch := A_LoopField
+        if ch = "\" {
+            out .= ch
+            continue
+        }
+        if RegExMatch(ch, '[<>:"/|?*]') || Ord(ch) < 32
+            continue
+        out .= ch
+    }
+    out := RegExReplace(out, "\\{2,}", "\")
+    out := RegExReplace(out, "\\$", "")
+    return Trim(out)
 }
 
 ; ======================================================

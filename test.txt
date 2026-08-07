@@ -877,3 +877,290 @@ Expect: ~3 matching lines if newlines are real; 1 line if soft wrap / CR-only.
 line-one
 line-two
 line-three
+
+# ############################################################################
+# NEW CATALOG — Case / Find / Encode / HTML / Numbers / Date / Greek / extras
+# ############################################################################
+
+===== Case → ToCamelCase / ToPascalCase / ToSnakeCase =====
+Expect: helloWorld / HelloWorld / hello_world (run each)
+
+hello world_foo-bar
+
+===== Case → ToKebabCase / ToConstantCase / ToDotCase =====
+Expect: hello-world / HELLO_WORLD / hello.world
+
+Hello World
+
+===== Case → CamelToSnake / SnakeToCamel / ToggleCamelSnake =====
+Expect: hello_world then helloWorld
+
+helloWorld
+
+===== Case → CapitalizeWords / LowerFirst / UpperFirst =====
+Expect: Hello World From / hELLO / Hello
+
+hello world from
+HELLO
+
+===== Find → FindReplace =====
+Prompt find: world  replace: planet
+Expect: hello planet
+
+hello world
+
+===== Find → FindReplaceAllPrompt =====
+Prompt pairs:
+foo=>bar
+baz=>qux
+Expect: bar qux
+
+foo baz
+
+===== Find → SurroundSelection =====
+Prompt left: [[  right: ]]
+Expect: [[hello]]
+
+hello
+
+===== Find → RemoveBetween / KeepBetween =====
+Remove: start=<!-- end=--> inclusive yes → Expect: before after
+Keep: start=[ end=] → Expect: mid
+
+before <!--secret--> after
+keep [mid] only
+
+===== Find → ReplaceWhitespaceWith / TabsToSpaces =====
+Prompt: _   / width 4
+Expect: a_b_c
+
+a   b		c
+
+===== Find → CollapseRepeatedChars =====
+Prompt blank (any) or "a"
+Expect: aa (max 2 of any) or collapsed a's
+
+heeeellloooo
+
+===== Encode → Base64Encode / Base64Decode =====
+Encode hello → SGVsbG8= then decode back
+
+hello
+
+===== Encode → HexEncode / HexDecode =====
+Expect: 68656c6c6f then hello
+
+hello
+
+===== Encode → UnicodeEscape / HtmlEntitiesEncode =====
+Expect: \u00e9 style / &lt;div&gt;
+
+café <div>
+
+===== Encode → Rot13 / EscapeBackslashes =====
+Expect: Uryyb / c:\\path
+
+Hello
+c:\path
+
+===== HTML → StripHtmlTags / WrapHtmlTag =====
+Strip → Hello world ; Wrap tag=p → <p>hi</p>
+
+<p>Hello <b>world</b></p>
+hi
+
+===== HTML → HtmlToMarkdownLite / MarkdownLinksToHtml =====
+Expect: **bold** / <a href="https://x.com">x</a>
+
+<strong>bold</strong>
+[x](https://x.com)
+
+===== HTML → ExtractHtmlAttr (copyResult) =====
+Prompt: href
+Expect: https://a.com
+
+<a href="https://a.com">A</a> <a href="https://b.com">B</a>
+
+===== Numbers → SumNumbers / ExtractNumberStats (copyResult) =====
+Expect totals for 10, 20, -5
+
+values 10 and 20 plus -5
+
+===== Numbers → CalcSumOfLines / PadNumbers / IncrementNumbers =====
+Pad width 3; Increment +1
+
+10
+20
+3
+
+===== Numbers → FormatThousands / ArabicToRoman / BytesToHuman =====
+Expect: 1,000 / X / 1.5 KB
+
+1000
+10
+1536
+
+===== Date → NormalizeDatesIso =====
+Prompt: DMY
+Expect: 2024-01-15
+
+15/01/2024
+
+===== Date → DatesToUnix / UnixToDate / AddDaysToDates =====
+AddDays +1 on ISO date
+
+2024-01-15
+
+===== Date → InsertToday / InsertNow =====
+Expect: today's date / datetime (selection replaced)
+
+x
+
+===== Greek → TransliterateLatinToGreek / StripGreekTonos =====
+Expect: ελληνικα-ish / α from ά
+
+ellenika
+Καλημέρα
+
+===== Greek → GreeklishToGreek / GreekToGreeklish =====
+Expect: greek letters / latin-ish
+
+kalimera
+Καλημέρα
+
+===== Lines → ShuffleLines / SortLinesNatural / SortLinesByLength =====
+Natural: a2 before a10
+
+a10
+a2
+b
+longerrrr
+x
+
+===== Lines → PadLinesLeft / CenterLines / FilterLongerThan =====
+Width 10; Filter longer than 3
+
+ab
+abcd
+xy
+
+===== Lines → MirrorLines / AddBlankLineBetween =====
+Expect: cba / blank between
+
+abc
+def
+
+===== Sentence → EllipsisNormalize / QuotesToGuillemets =====
+unicode direction; guillemets «hello»
+
+Hello... "hello"
+
+===== Text → ReverseText / SmartQuotes / TruncateText =====
+Truncate max 8
+
+Hello world
+
+===== List → LetterList / RomanList / ListToComma =====
+Expect: a. / i. / apple, banana
+
+apple
+banana
+
+===== List → CheckboxCheckAll / DeduplicateListItems =====
+- [ ] a
+- [ ] a
+- [ ] b
+
+===== Markdown → WrapStrike / TableOfContents / StripMdLinksKeepText =====
+# Title
+## Sub
+See [docs](https://x.com)
+
+===== Table → InsertTableColumn / FilterTableRows =====
+Insert col 2 header Extra; Filter col1 contains Apple
+
+| Name | Qty |
+|------|-----|
+| Apple | 3 |
+| Banana | 12 |
+
+===== CSV → CsvSelectColumns / TsvToCsv / CsvAddHeader =====
+Select 1,3 ; Header name,qty
+
+a	b	c
+1	2	3
+apple,3
+banana,12
+
+===== JSON → JsonUnwrapArray / JsonArraySort / JsonDeduplicateArray =====
+["c","a","a","b"]
+[{"x":1}]
+
+===== JSON → JsonTypeSummary (copyResult) =====
+Expect: a: number, b: string
+
+{"a":1,"b":"x"}
+
+===== Extract → ExtractGuid / ExtractHexColors / ExtractDomains =====
+id 550e8400-e29b-41d4-a716-446655440000 color #ff00aa
+https://example.com/path
+
+===== Extract → ExtractWords / ExtractDuplicates =====
+hello hello world
+dup
+dup
+unique
+
+===== Regex → KeepNonMatchingLines / CountMatches / RegexSplitToLines =====
+Pattern ^# for keep-non; count \d+; split \s+
+
+# skip
+keep
+ids 1 and 2
+one two three
+
+===== Code → CommentLinesHash / LinesToJsArray / ToPythonTripleQuotes =====
+print(1)
+apple
+banana
+
+===== Code → CsvToSqlInsert =====
+Prompt table: fruits
+
+name,qty
+apple,3
+
+===== Path → JoinPaths / SplitPathParts / NormalizePathDots =====
+C:\Users
+Public
+Docs
+C:\Users\Public\..\Public\.\file.txt
+
+===== Path → FileUrlToPath / PathToFileUrl / ChangeExtension =====
+Prompt ext .md
+
+file:///C:/Users/Public/file.txt
+C:\Users\Public\file.txt
+
+===== HTML → MinifyHtml / PrettifyHtml =====
+Expect: compact one-line-ish HTML / indented tags
+
+<div>
+  <p>Hello</p>
+  <span>World</span>
+</div>
+
+===== HTML → MinifyCss / PrettifyCss =====
+Expect: body{color:red;margin:0} / braced indented
+
+body {
+  color: red;
+  margin: 0;
+}
+
+===== Snippets =====
+1. Select any text, open menu → Snippets → Add selection…
+2. Enter e.g. demo.txt or html\header.html (subfolders created)
+3. Click the new snippet item to insert it over a selection
+4. Use Open Snippets folder / Open folder in submenus
+5. Settings → Open script folder (works when compiled too)
